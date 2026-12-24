@@ -31,8 +31,12 @@ service cloud.firestore {
       allow read: if student() || admin();
       allow write: if admin();
       match /private/paper {
-        allow read: if admin() || (student() && isOpen(d)
-          && exists(/databases/$(database)/documents/days/$(d)/subs/$(request.auth.uid)));
+        allow read: if admin();
+        allow write: if admin();
+      }
+      match /q/{i} {
+        allow get: if admin() || (student()
+          && ('s' + i) in get(/databases/$(database)/documents/days/$(d)/subs/$(request.auth.uid)).data);
         allow write: if admin();
       }
       match /live/board {
@@ -40,9 +44,6 @@ service cloud.firestore {
         function pt(k, a, i) {
           return i < k.size() && i < a.size() && k[i] != '' && norm(a[i]) != ''
             && norm(a[i]) in norm(k[i]).split(' *[|] *') ? 1 : 0;
-        }
-        function total(k, a) {
-          return pt(k,a,0)+pt(k,a,1)+pt(k,a,2)+pt(k,a,3)+pt(k,a,4)+pt(k,a,5)+pt(k,a,6)+pt(k,a,7)+pt(k,a,8)+pt(k,a,9);
         }
         function streakOk(s) {
           let p = /databases/$(database)/documents/stats/$(request.auth.uid);
@@ -52,20 +53,27 @@ service cloud.firestore {
             || (get(p).data.saved == false && get(m).data.before != '' && get(p).data.last == get(m).data.before));
           return s == (on ? get(p).data.streak + 1 : 1);
         }
-        function valid() {
-          let e = request.resource.data[request.auth.uid];
+        function okAt(e, i) {
           let s = get(/databases/$(database)/documents/days/$(d)/subs/$(request.auth.uid)).data;
-          return e.keys().hasOnly(['n','r','s','c','start','end'])
-            && e.n == s.name && e.r == s.regNo && e.start == s.started && e.end == s.submitted
-            && e.c == total(get(/databases/$(database)/documents/keys/$(d)).data.answers, s.answers)
+          return e.keys().hasOnly(['n','r','s','b','t']) && e.n == s.name && e.r == s.regNo
+            && 'submitted' in s && e.b.size() == i + 1 && e.t.size() == i + 1
+            && e.b[i] == pt(get(/databases/$(database)/documents/keys/$(d)).data.answers, s.answers, i)
+            && e.t[i] == (s['d' + string(i)] - s['s' + string(i)]).seconds()
             && streakOk(e.s);
+        }
+        function fresh() { return okAt(request.resource.data[request.auth.uid], 0); }
+        function append() {
+          let old = resource.data[request.auth.uid];
+          let e = request.resource.data[request.auth.uid];
+          let i = old.b.size();
+          return e.s == old.s && e.b[0:i] == old.b && e.t[0:i] == old.t && okAt(e, i);
         }
         allow read: if student() || admin();
         allow create: if admin() || (student() && day(d).published == false
-          && request.resource.data.keys().hasOnly([request.auth.uid]) && valid());
+          && request.resource.data.keys().hasOnly([request.auth.uid]) && fresh());
         allow update: if admin() || (student() && day(d).published == false
-          && !(request.auth.uid in resource.data)
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([request.auth.uid]) && valid());
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([request.auth.uid])
+          && (request.auth.uid in resource.data ? append() : fresh()));
         allow delete: if admin();
       }
       match /private/review {
@@ -80,13 +88,29 @@ service cloud.firestore {
           && request.resource.data.name == get(/databases/$(database)/documents/users/$(uid)).data.name
           && request.resource.data.regNo == request.auth.token.email.split('@')[0]
           && request.resource.data.started == request.time;
-        allow update: if admin() || (mine(uid)
-          && !('submitted' in resource.data)
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answers','submitted'])
-          && request.resource.data.answers is list
-          && request.resource.data.answers.size() <= 10
-          && (!('submitted' in request.resource.data) || request.resource.data.submitted == request.time)
-          && request.time < resource.data.started + duration.value(day(d).seconds + 10, 's'));
+        // Opening a question starts its clock
+        function opens() {
+          let i = request.resource.data.cur;
+          return i is int && i >= 0 && i < day(d).count
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cur', 's' + string(i)])
+            && !(('s' + string(i)) in resource.data)
+            && (i == 0 || ('d' + string(i - 1)) in resource.data)
+            && request.resource.data['s' + string(i)] == request.time;
+        }
+        // Locking stores one answer; a late answer must be blank
+        function locks() {
+          let i = resource.data.cur;
+          let a = request.resource.data.answers;
+          return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answers', 'd' + string(i), 'submitted'])
+            && !(('d' + string(i)) in resource.data)
+            && request.resource.data['d' + string(i)] == request.time
+            && a is list && a.size() == i + 1 && a[i] is string && a[i].size() <= 500
+            && (i == 0 || a[0:i] == resource.data.answers)
+            && (a[i] == '' || request.time < resource.data['s' + string(i)] + duration.value(day(d).times[i] + 10, 's'))
+            && (('submitted' in request.resource.data) == (i == day(d).count - 1))
+            && (!('submitted' in request.resource.data) || request.resource.data.submitted == request.time);
+        }
+        allow update: if admin() || (mine(uid) && !('submitted' in resource.data) && (opens() || locks()));
       }
     }
     match /bank/{id} { allow read, write: if admin(); }

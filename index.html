@@ -27,6 +27,10 @@ h1{font-size:46px;letter-spacing:3px;text-shadow:0 0 24px #5ff0f0aa}
 #clock{font-size:36px;font-weight:700;color:#5ff0f0;font-variant-numeric:tabular-nums}
 #bar{height:6px;border-radius:9px;background:linear-gradient(90deg,#8b5cf6,#5ff0f0);transition:width .5s linear}
 #cells{display:flex;gap:5px;margin:8px 0}#cells i{flex:1;height:14px;border-radius:3px;background:#10272d}#cells i.on{background:#22c55e;box-shadow:0 0 10px #22c55e}
+#steps{display:flex;gap:6px;margin:6px 0 10px}#steps i{flex:1;height:6px;border-radius:6px;background:#10272d}#steps i.done{background:#22c55e}#steps i.now{background:#5ff0f0;box-shadow:0 0 12px #5ff0f0}
+#left{width:78px;height:78px;margin:12px auto 0;border-radius:50%;border:4px solid;display:grid;place-items:center;font-size:30px;color:#5ff0f0;box-shadow:0 0 20px currentColor}
+#left.warm{color:#f5a81c}#left.hot{color:#ff5d5d;animation:beat 1s infinite}@keyframes beat{50%{transform:scale(1.12)}}
+.card.gate{text-align:center}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
 </style></head><body><canvas id="sparks"></canvas><main>
 <header><img src="logo.jpg" alt="ASCIEE logo"><div><b>ASCIEE</b>Association for Students of Communication, Instrumentation, Electrical and Electronics, SEEE</div></header>
@@ -56,8 +60,8 @@ const $=id=>document.getElementById(id), say=t=>$('msg').textContent=t;
 $('bot').onclick=()=>{const p=$('pic');p.className='';void p.offsetWidth;p.className='jump'};
 addEventListener('pointermove',e=>$('bot').style.transform=`rotateY(${(e.clientX/innerWidth-.5)*30}deg)`);
 try{
-const {A,F,auth,db,ref,read,el,today,login,sheet,shown,correct,ranked,points}=await import('./common.js?v=3');
-let user,me,day,sub,date,timer,draft,live,picks=[];
+const {A,F,auth,db,ref,read,el,today,login,sheet,shown,correct,ranked,points}=await import('./common.js?v=4');
+let user,me,day,sub,date,timer,live,busy;
 const show=id=>{['auth','home','quiz'].forEach(s=>$(s).hidden=s!==id);$('stage').classList.toggle('small',id==='quiz')};
 if(/Instagram|FBAN|FBAV/.test(navigator.userAgent)){
   $('go').hidden=true;$('chrome').hidden=false;
@@ -90,7 +94,7 @@ async function ranks(){
     const x=el('button','🔴 Live',nav);nav.prepend(x);nav.style.cssText='display:grid;grid-template-columns:repeat(3,1fr)';
     const pull=async()=>{
       const got=await read('days',date,'live','board').catch(()=>null)||{};
-      const rows=Object.values(got).map(e=>({name:e.n,regNo:e.r,points:points(day,e.c,(e.end.toMillis()-e.start.toMillis())/1000,e.s)}))
+      const rows=Object.values(got).filter(e=>e.b?.length===day.count).map(e=>({name:e.n,regNo:e.r,points:points(day,e.b,e.t,e.s)}))
         .sort((p,q)=>q.points-p.points||p.name.localeCompare(q.name));
       if(current===x) draw(rows,x);
     };
@@ -134,16 +138,24 @@ async function scorecard(d,mine){
 }
 $('out').onclick=()=>A.signOut(auth);
 
-// The rules accept only the true number of correct answers, so try each until one passes.
+// The rules accept only the true result of each question, so try right, then wrong.
 async function joinLive(){
-  if(!sub?.submitted||day.published||day.kind==='feedback') return;
+  if(!sub?.submitted||day.published||day.kind==='feedback'||!day.times) return;
   const at=ref('days',date,'live','board');
-  if((await read('days',date,'live','board'))?.[user.uid]) return;
-  const x=await read('stats',user.uid), m=await read('meta','state')||{last:'',before:''};
-  const keepUp=x&&x.last!==''&&(x.last===m.last||(!x.saved&&m.before!==''&&x.last===m.before));
-  const e={n:me.name,r:me.regNo,s:keepUp?x.streak+1:1,start:sub.started,end:sub.submitted};
-  for(let c=day.count;c>=0;c--){
-    try{await F.setDoc(at,{[user.uid]:{...e,c}},{merge:true});return}catch{}
+  let e=(await read('days',date,'live','board'))?.[user.uid];
+  if(e?.b?.length===day.count) return;
+  if(!e){
+    const x=await read('stats',user.uid), m=await read('meta','state')||{last:'',before:''};
+    const keepUp=x&&x.last!==''&&(x.last===m.last||(!x.saved&&m.before!==''&&x.last===m.before));
+    e={n:me.name,r:me.regNo,s:keepUp?x.streak+1:1,b:[],t:[]};
+  }
+  sub=(await F.getDoc(ref('days',date,'subs',user.uid))).data();
+  for(let i=e.b.length;i<day.count;i++){
+    const t=[...e.t,Math.floor((sub['d'+i].toMillis()-sub['s'+i].toMillis())/1000)];
+    for(const c of [1,0]){
+      const next={...e,b:[...e.b,c],t};
+      try{await F.setDoc(at,{[user.uid]:next},{merge:true});e=next;break}catch(err){if(!c) throw err}
+    }
   }
 }
 
@@ -167,12 +179,12 @@ function tick(){
   const now=Date.now(), fb=day?.kind==='feedback', open=day?.open.toMillis(), close=day?.close.toMillis();
   let label,end=0,button='',skew=0;
   try{skew=+localStorage.getItem(date)||0}catch{}
-  const over=sub&&!sub.submitted&&now+skew>sub.started.toMillis()+day?.seconds*1000;
+  const over=false;
   if(!day) label='No challenge today. Check our Instagram for the next one.';
   else if(now<open){label=day.title+' opens in';end=open}
   else if(sub?.submitted) label=fb?'Thank you for your feedback!':day.published?`You scored ${sub.score} points today!`:'Locked in. Watch your live position in Ranks.';
   else if(over) label=sub.answers?'Time is up. Your saved answers still count.':'Time ran out on this one. Come back for the next!';
-  else if(now<close){end=close;label=fb?`${day.title} closes in`:`${day.title} (${day.level}, ${day.count} questions) closes in`;button=fb?'Give feedback':sub?'Resume':`Start: ${day.seconds} seconds`}
+  else if(now<close){end=close;label=fb?`${day.title} closes in`:`${day.title} (${day.level}, ${day.count} questions) closes in`;button=fb?'Give feedback':sub?'Resume':`Start: ${day.count} timed questions`}
   else label=day.published?'Results are out!':'Closed. Results are coming soon.';
   $('label').textContent=label;
   $('clock').textContent=end?new Date(Math.max(0,end-now)).toISOString().slice(11,19):'';
@@ -185,51 +197,88 @@ $('start').onclick=async()=>{
     if(!sub){
       await F.setDoc(at,{name:me.name,regNo:me.regNo,started:F.serverTimestamp()});
       sub=(await F.getDoc(at)).data();
-      try{localStorage.setItem(date,sub.started.toMillis()-Date.now())}catch{}
     }
-    const {questions}=await read('days',date,'private','paper');
-    let skew=0;try{skew=+localStorage.getItem(date)||0}catch{}
-    play(questions,sub.started.toMillis()+day.seconds*1000-skew);
+    if(!day.times) throw 0;
+    clearInterval(timer);show('quiz');
+    const i=sub.cur??-1;
+    if(i>=0&&!sub['d'+i]) await ask(i); else gate(i+1);
   }catch{say('Could not start. Check your internet and try again.')}
   $('start').disabled=false;
 };
-function play(questions,end){
-  clearInterval(timer);show('quiz');picks=questions.map((q,i)=>sub.answers?.[i]??'');$('qs').replaceChildren();
-  const fb=day.kind==='feedback';$('bar').hidden=$('left').hidden=fb;$('send').textContent=fb?'Send feedback':'Lock in my answers';
+function progress(i){
+  let p=$('steps');if(!p){p=el('div','',$('quiz'));p.id='steps';$('quiz').prepend(p)}
+  p.replaceChildren();
+  for(let j=0;j<day.count;j++) el('i','',p).className=j<i?'done':j===i?'now':'';
+}
+function gate(i,note){
+  progress(i);$('bar').hidden=$('left').hidden=true;$('qs').replaceChildren();
+  const c=el('div','',$('qs'));c.className='card gate';
+  if(note) el('p',note,c);
+  el('h2',`Question ${i+1} of ${day.count}`,c);
+  el('p',day.kind==='feedback'?'No timer on this one.':`You get ${day.times[i]} seconds. The clock starts when you tap.`,c);
+  $('send').textContent=i?'Next question':'I’m ready';$('send').disabled=false;
+  $('send').onclick=()=>guard(()=>open(i));
+}
+async function guard(fn){
+  if(busy) return;
+  busy=true;$('send').disabled=true;say('');
+  try{await fn()}catch{say('Not saved. Check your internet and tap again.')}
+  busy=false;$('send').disabled=false;
+}
+async function open(i){
   const at=ref('days',date,'subs',user.uid);
-  const keep=()=>{clearTimeout(draft);draft=setTimeout(()=>{sub.answers=[...picks];F.updateDoc(at,{answers:picks}).then(()=>say('Answers saved.'),()=>say('Not saved yet. Check your internet.'))},700)};
-  questions.forEach((q,i)=>{
-    const t=q.t||'one', card=el('div','',$('qs'));card.className='card';
-    el('h3',`${i+1}. ${q.q}`,card);
-    if(t==='text'||t==='feedback'){
-      const x=el(t==='text'?'input':'textarea','',card);x.maxLength=500;x.placeholder=t==='text'?'Type your answer':'Tell us what you think';
-      x.value=picks[i];x.oninput=()=>{picks[i]=x.value;keep()};return;
-    }
+  if(!sub['s'+i]){
+    try{await F.updateDoc(at,{cur:i,['s'+i]:F.serverTimestamp()})}catch(e){if(!(await F.getDoc(at)).data()['s'+i]) throw e}
+    sub=(await F.getDoc(at)).data();
+    try{localStorage.setItem(date+i,sub['s'+i].toMillis()-Date.now())}catch{}
+  }
+  await ask(i);
+}
+async function ask(i){
+  const q=await read('days',date,'q',String(i)), t=q.t||'one', fb=day.kind==='feedback', key=`pick-${date}-${i}`;
+  let pick='',skew=0;try{pick=localStorage.getItem(key)||'';skew=+localStorage.getItem(date+i)||0}catch{}
+  const set=v=>{pick=v;try{localStorage.setItem(key,v)}catch{}};
+  progress(i);$('qs').replaceChildren();$('bar').hidden=$('left').hidden=fb;
+  const card=el('div','',$('qs'));card.className='card';
+  el('h3',q.q,card).style.whiteSpace='pre-wrap';
+  if(t==='text'||t==='feedback'){
+    const x=el(t==='text'?'input':'textarea','',card);x.maxLength=500;x.placeholder=t==='text'?'Type your answer':'Tell us what you think';
+    x.value=pick;x.oninput=()=>set(x.value);
+  } else {
     if(t==='multi') el('small','Choose all that apply',card);
-    const on=new Set(String(picks[i]).split(',').filter(Boolean).map(Number));
+    const on=new Set(pick.split(',').filter(Boolean).map(Number));
     const paint=()=>card.querySelectorAll('.opt').forEach(x=>x.classList.toggle('on',on.has(+x.dataset.j)));
     q.o.map((text,j)=>({text,j,r:Math.random()})).sort((a,b)=>a.r-b.r).forEach(o=>{
       const b=el('button',o.text,card);b.className='opt';b.dataset.j=o.j;
-      b.onclick=()=>{if(t==='one')on.clear();if(!on.delete(o.j))on.add(o.j);paint();picks[i]=[...on].sort((a,b)=>a-b).join(',');keep()};
+      b.onclick=()=>{if(t==='one')on.clear();if(!on.delete(o.j))on.add(o.j);paint();set([...on].sort((a,b)=>a-b).join(','))};
     });paint();
-  });
-  const run=()=>{
-    const ms=end-Date.now();
-    $('bar').style.width=Math.max(0,ms/day.seconds/10)+'%';
-    $('left').textContent=Math.max(0,Math.ceil(ms/1000))+' seconds left';
-    if(ms<=0) finish();
+  }
+  const last=i===day.count-1;
+  $('send').textContent=last?'Finish':'Lock and go to next';$('send').disabled=false;
+  const end=sub['s'+i].toMillis()+day.times[i]*1000-skew;
+  const lock=async timedOut=>{
+    clearInterval(timer);
+    const at=ref('days',date,'subs',user.uid);
+    const save=v=>F.updateDoc(at,{answers:[...(sub.answers||[]),v],['d'+i]:F.serverTimestamp(),...last&&{submitted:F.serverTimestamp()}});
+    let value=pick;
+    try{await save(value)}catch(e){if(fb||Date.now()<end+9000) throw e;value='';await save(value)}
+    sub.answers=[...(sub.answers||[]),value];sub['d'+i]=true;
+    if(last){await home();$('bot').click();party();say('Locked in! Check your live position in Ranks.')}
+    else if(timedOut) gate(i+1,'Time’s up. Your answer is locked.');
+    else await open(i+1);
   };
-  timer=setInterval(run,500);run();
+  $('send').onclick=()=>guard(()=>lock(false));
+  if(fb) return;
+  let buzzed;
+  const run=()=>{
+    const ms=end-Date.now(), s=Math.max(0,Math.ceil(ms/1000));
+    $('bar').style.width=Math.max(0,ms/day.times[i]/10)+'%';
+    $('left').textContent=s;$('left').className=s<=5?'hot':s<=10?'warm':'';
+    if(s<=5&&s>0&&buzzed!==s){buzzed=s;navigator.vibrate?.(60)}
+    if(ms<=0){clearInterval(timer);(async()=>{while(busy) await new Promise(r=>setTimeout(r,200));if(!sub['d'+i]) guard(()=>lock(true))})()}
+  };
+  clearInterval(timer);timer=setInterval(run,250);run();
 }
-async function finish(){
-  clearInterval(timer);clearTimeout(draft);$('send').disabled=true;
-  try{
-    await F.updateDoc(ref('days',date,'subs',user.uid),{answers:picks,submitted:F.serverTimestamp()});
-    await home();$('bot').click();party();say('Locked in! Watch @asciee_sastra for the results.');
-  }catch{say('Not saved. Check your internet and tap again. Late answers are not accepted.')}
-  $('send').disabled=false;
-}
-$('send').onclick=finish;
 A.onAuthStateChanged(auth,async u=>{
   clearInterval(timer);user=u;
   if(!u){show('auth');return}
