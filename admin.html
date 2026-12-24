@@ -1,0 +1,118 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ASCIEE organizers</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;700&display=swap" rel="stylesheet"><link href="style.css" rel="stylesheet"><style>textarea{height:260px}canvas{width:100%;margin-top:12px}h2{margin-top:24px}</style></head><body><main>
+<h1>Organizer room</h1><button id="go">Sign in with Google</button><p id="msg" role="status"></p>
+<section id="panel" hidden>
+ <input id="date" type="date"><input id="title" placeholder="Title, e.g. Circuit Monday" maxlength="30">
+ <select id="level"><option>Easy</option><option>Medium</option><option>Hard</option></select>
+ <input id="seconds" type="number" placeholder="Total seconds for all questions" value="90">
+ <textarea id="text" placeholder="Question&#10;option&#10;*correct option&#10;option&#10;option&#10;&#10;Next question…"></textarea>
+ <button id="save">Save challenge</button>
+ <h2>Results for the date above</h2>
+ <button id="publish">Publish results</button><button id="today">Story: today’s top 10</button><button id="overall">Story: overall top 10</button>
+ <button class="quiet" id="csv">Download all records (CSV)</button>
+ <canvas id="card" width="1080" height="1920" hidden></canvas><a id="dl" hidden style="color:#5ff0f0">Download story image</a>
+</section></main>
+<script type="module">
+import {A,F,auth,db,$,today,ref,read,login} from './common.js';
+const say=t=>$('msg').textContent=t;
+const all=async(...p)=>(await F.getDocs(F.collection(db,...p))).docs.map(d=>({id:d.id,...d.data()}));
+const act=(id,fn)=>$(id).onclick=async()=>{$(id).disabled=true;say('Working…');try{say(await fn()||'Done.')}catch(e){say(e.message)}$(id).disabled=false};
+$('go').onclick=()=>login().catch(e=>say(e.message));
+A.onAuthStateChanged(auth,async u=>{
+  if(!u)return;
+  const ok=await read('admins',u.email).then(Boolean,()=>false);
+  $('panel').hidden=!ok;$('go').hidden=ok;
+  say(ok?'':u.email+' is not an organizer.');
+  if(!ok) A.signOut(auth);else{$('date').value=today();load()}
+});
+async function load(){
+  const d=$('date').value, day=await read('days',d), paper=day&&await read('days',d,'private','paper'), key=day&&await read('keys',d);
+  $('title').value=day?.title||'';
+  if(day){$('level').value=day.level;$('seconds').value=day.seconds}
+  $('text').value=paper?paper.questions.map((q,i)=>[q.q,...q.o.map((o,j)=>(j===key.answers[i]?'*':'')+o)].join('\n')).join('\n\n'):'';
+}
+$('date').onchange=load;
+act('save',async()=>{
+  const d=$('date').value, title=$('title').value.trim(), seconds=+$('seconds').value, answers=[];
+  if(!d||!title||!(seconds>=10)) throw Error('Fill the date, title and seconds (10 or more).');
+  if((await read('days',d))&&Date.now()>=Date.parse(d+'T11:11:00+05:30')) throw Error('This challenge already opened, so it cannot be changed.');
+  const questions=$('text').value.trim().split(/\n\s*\n/).map((block,i)=>{
+    const [q,...o]=block.split('\n').map(s=>s.trim()).filter(Boolean);
+    const right=o.findIndex(s=>s.startsWith('*'));
+    if(o.length<2||o.filter(s=>s.startsWith('*')).length!==1) throw Error(`Question ${i+1} needs 2+ options and exactly one *.`);
+    answers.push(right);return {q,o:o.map(s=>s.replace(/^\*/,''))};
+  });
+  if(questions.length>5) throw Error('Use at most 5 questions.');
+  const b=F.writeBatch(db);
+  b.set(ref('days',d),{title,seconds,level:$('level').value,count:questions.length,published:false,open:new Date(d+'T11:11:00+05:30'),close:new Date(d+'T23:00:00+05:30')});
+  b.set(ref('days',d,'private','paper'),{questions});
+  b.set(ref('keys',d),{answers});
+  await b.commit();return 'Saved. It opens at 11:11 AM on '+d;
+});
+act('publish',async()=>{
+  const d=$('date').value, day=await read('days',d);
+  if(!day) throw Error('No challenge on this date.');
+  if(day.published) return 'Already published.';
+  if(Date.now()<day.close.toMillis()) throw Error('Publish after 11 PM, when the challenge closes.');
+  const {answers}=await read('keys',d), m=await read('meta','state')||{last:'',before:''};
+  if(d<m.last) throw Error('A later date is already published.');
+  const subs=await all('days',d,'subs'), stats=Object.fromEntries((await all('stats')).map(s=>[s.id,s]));
+  const mult={Easy:1,Medium:1.5,Hard:2}[day.level];
+  for(let i=0;i<subs.length;i+=200){
+    const b=F.writeBatch(db);
+    for(const s of subs.slice(i,i+200)){
+      const {id,...st}=stats[s.id]||{total:0,played:0,streak:0,best:0,last:'',saved:false};
+      if(st.last===d||!s.submitted) continue;
+      const secs=(s.submitted.toMillis()-s.started.toMillis())/1000;
+      const right=answers.filter((a,j)=>s.answers[j]===a).length;
+      const save=!st.saved&&m.before!==''&&st.last===m.before;
+      const streak=st.last!==''&&(st.last===m.last||save)?st.streak+1:1;
+      const speed=Math.max(0,1-secs/day.seconds);
+      const score=Math.round(right*(100+20*speed)*mult*(1+Math.min(streak-1,5)*.05));
+      b.update(ref('days',d,'subs',s.id),{score,right,secs});
+      b.set(ref('stats',s.id),{name:s.name,regNo:s.regNo,total:st.total+score,played:st.played+1,streak,best:Math.max(st.best,streak),last:d,saved:streak>1&&(st.saved||save)});
+    }
+    await b.commit();
+  }
+  const b=F.writeBatch(db);
+  b.update(ref('days',d),{published:true});
+  b.set(ref('meta','state'),{last:d,before:m.last});
+  await b.commit();return `Published for ${subs.length} participants.`;
+});
+const img=src=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=src});
+async function story(heading,rows,shout){
+  const c=$('card'), x=c.getContext('2d'), [logo,bot]=await Promise.all([img('logo.jpg'),img('m0.webp')]);
+  x.fillStyle='#000';x.fillRect(0,0,1080,1920);
+  ['#f5a81c','#ee1c25','#22c55e','#8b5cf6'].forEach((col,i)=>{x.fillStyle=col;x.fillRect(i*270,0,270,14)});
+  x.fillStyle='#fff';x.fillRect(60,70,200,200);x.drawImage(logo,70,80,180,180);
+  const text=(t,px,y,col='#fff',at=60,align='left',max=960)=>{x.font=`700 ${px}px 'Chakra Petch',sans-serif`;x.fillStyle=col;x.textAlign=align;x.fillText(t,at,y,max)};
+  text('ASCIEE 11:11',76,160,'#5ff0f0',290);text(heading,40,230,'#9fb3ba',290,'left',730);
+  rows.slice(0,10).forEach((r,i)=>{
+    const y=390+i*100;x.fillStyle=i<3?'#0b262b':'#061014';x.fillRect(60,y-64,960,86);
+    text(`${i+1}`,44,y,i<3?'#f5a81c':'#9fb3ba',90);text(r.name,42,y,'#fff',180,'left',600);text(r.points,44,y,'#5ff0f0',990,'right');
+  });
+  const h=420, w=h*bot.width/bot.height;x.drawImage(bot,1040-w,1420,w,h);
+  text('Shoutouts',48,1500,'#f5a81c');
+  shout.forEach((s,i)=>text(s,34,1570+i*60,'#fff',60,'left',960-w));
+  c.hidden=$('dl').hidden=false;$('dl').href=c.toDataURL('image/png');$('dl').download=`asciee-${$('date').value}.png`;
+}
+act('today',async()=>{
+  const d=$('date').value, s=(await all('days',d,'subs')).filter(s=>s.score!=null).sort((a,b)=>b.score-a.score||a.secs-b.secs);
+  if(!s.length) throw Error('Publish results first.');
+  const fast=s.filter(a=>a.right).sort((a,b)=>b.right-a.right||a.secs-b.secs)[0];
+  await story('Leaderboard '+d,s.map(a=>({name:a.name,points:a.score})),[`${s.length} players took part`,...fast?[`Quickest mind: ${fast.name}`]:[]]);
+});
+act('overall',async()=>{
+  const s=(await all('stats')).sort((a,b)=>b.total-a.total);
+  if(!s.length) throw Error('No results yet.');
+  const m=await read('meta','state');
+  const top=s.filter(a=>a.last===m.last).sort((a,b)=>b.streak-a.streak)[0]||s[0];
+  await story('Overall leaderboard',s.map(a=>({name:a.name,points:a.total})),[`Longest live streak: ${top.name} (${top.streak})`]);
+});
+act('csv',async()=>{
+  const stats=Object.fromEntries((await all('stats')).map(s=>[s.id,s]));
+  const rows=(await all('users')).map(u=>{const s=stats[u.id]||{};return [u.name,u.regNo,u.joinedAt.toDate().toISOString().slice(0,10),s.played||0,s.total||0,s.streak||0,s.best||0]});
+  const csv=[['Name','Register no','Joined','Played','Points','Streak','Best streak'],...rows].map(r=>r.map(v=>`"${String(v).replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')}"`).join(',')).join('\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='asciee-records.csv';a.click();
+});
+</script></body></html>
