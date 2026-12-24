@@ -1,159 +1,136 @@
-<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ASCIEE 11:11</title>
-<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;600;700&display=swap" rel="stylesheet">
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ASCIEE 11:11</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;600;700&display=swap" rel="stylesheet"><link href="style.css" rel="stylesheet">
 <style>
-*{box-sizing:border-box;margin:0}
-[hidden]{display:none!important}
-body{background:#000;color:#eef6f8;font:16px/1.5 'Chakra Petch',sans-serif;min-height:100vh;overflow-x:hidden}
-canvas{position:fixed;inset:0;z-index:-1}
-main{max-width:420px;margin:auto;padding:16px 20px 40px;text-align:center}
-header{display:flex;gap:12px;align-items:center;text-align:left;font-size:13px;color:#9fb3ba}
-header img{width:64px;height:64px;padding:2px;background:#fff;border-radius:12px;object-fit:contain}
-header b{display:block;font-size:20px;color:#fff}
-.stage{position:relative;height:330px;margin:10px 0;perspective:800px}
-#bot{position:relative;height:100%;width:100%;padding:0;margin:0;background:none;transform-style:preserve-3d;transition:transform .25s}
-#pic{height:100%;max-width:100%;object-fit:contain;object-position:bottom;transform-origin:bottom;filter:drop-shadow(0 0 18px #5ff0f066);animation:idle 2.6s ease-in-out infinite}
-#pic.swap{animation:swap .7s ease-in-out}
-#pic.jump{animation:jump .8s ease-out}
-@keyframes idle{25%{transform:translateY(-8px) rotate(-2.5deg)}50%{transform:scale(1.02,.98)}75%{transform:translateY(-8px) rotate(2.5deg)}}
-@keyframes swap{50%{transform:rotateY(90deg) scale(.7);filter:brightness(3)}}
-@keyframes jump{15%{transform:scale(1.1,.85)}50%{transform:translateY(-45px) rotateY(180deg)}85%{transform:rotateY(360deg) scale(1.08,.92)}100%{transform:rotateY(360deg)}}
-#bubble{position:absolute;right:0;top:0;max-width:130px;padding:6px 12px;font-size:14px;background:#fff;color:#001315;border-radius:14px 14px 14px 2px}
-.ring{position:absolute;left:50%;bottom:-10px;width:270px;height:270px;margin-left:-135px;border-radius:50%;
+.stage{position:relative;height:300px;margin:8px 0;perspective:800px;transition:height .4s}
+.stage.small{height:130px}
+#bot{position:relative;width:100%;height:100%;margin:0;padding:0;background:none;transition:transform .2s}
+#pic{height:100%;max-width:100%;object-fit:contain;transform-origin:bottom;animation:boot 1.6s ease-out,idle 3s 1.6s ease-in-out infinite;filter:drop-shadow(0 0 16px #5ff0f066)}
+#pic.jump{animation:jump .9s ease-out}
+@keyframes boot{0%{clip-path:inset(100% 0 0 0);filter:brightness(4) hue-rotate(90deg)}80%{clip-path:inset(0);filter:brightness(1.8)}}
+@keyframes idle{50%{transform:translateY(-10px) rotate(1.5deg)}}
+@keyframes jump{20%{transform:scale(1.1,.86)}60%{transform:translateY(-40px) rotateY(200deg)}100%{transform:rotateY(360deg)}}
+.ring{position:absolute;left:50%;bottom:-118px;width:260px;height:260px;margin-left:-130px;border-radius:50%;
  background:conic-gradient(#f5a81c 25%,#ee1c25 0 50%,#22c55e 0 75%,#8b5cf6 0);
- -webkit-mask:radial-gradient(transparent 64%,#000 65%);mask:radial-gradient(transparent 64%,#000 65%);
- transform:rotateX(76deg);animation:spin 8s linear infinite}
-@keyframes spin{to{transform:rotateX(76deg) rotate(360deg)}}
-@keyframes float{50%{transform:translateY(-10px)}}
-h1{font-size:44px;letter-spacing:2px;text-shadow:0 0 24px #5ff0f0aa}
-#label{color:#9fb3ba}
-#clock{font-size:38px;font-weight:700;color:#5ff0f0;font-variant-numeric:tabular-nums;margin-bottom:16px}
-input,button{width:100%;font:inherit;padding:13px;border-radius:10px;margin-top:10px;border:1px solid #25454d;background:#071216;color:#fff}
-button{background:#5ff0f0;color:#001315;border:0;font-weight:700}
-button:disabled{opacity:.5}
-.link{background:none;color:#5ff0f0;font-weight:400}
-input:focus-visible,button:focus-visible{outline:2px solid #fff}
-#msg{min-height:24px;margin-top:12px;color:#ffc857}
+ -webkit-mask:radial-gradient(transparent 62%,#000 63%);mask:radial-gradient(transparent 62%,#000 63%);animation:spin 7s linear infinite}
+@keyframes spin{from{transform:rotateX(77deg)}to{transform:rotateX(77deg) rotate(360deg)}}
+.beam{position:absolute;inset:30% 18% 6%;background:linear-gradient(transparent,#5ff0f022);clip-path:polygon(15% 0,85% 0,100% 100%,0 100%)}
+h1{font-size:46px;letter-spacing:3px;text-shadow:0 0 24px #5ff0f0aa}
+#clock{font-size:36px;font-weight:700;color:#5ff0f0;font-variant-numeric:tabular-nums}
+#bar{height:6px;border-radius:9px;background:linear-gradient(90deg,#8b5cf6,#5ff0f0);transition:width .5s linear}
+#cells{display:flex;gap:5px;margin:8px 0}#cells i{flex:1;height:14px;border-radius:3px;background:#10272d}#cells i.on{background:#22c55e;box-shadow:0 0 10px #22c55e}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
-</style>
-</head>
-<body>
-<canvas id="fx"></canvas>
-<main>
+</style></head><body><main>
 <header><img src="logo.jpg" alt="ASCIEE logo"><div><b>ASCIEE</b>Association for Students of Communication, Instrumentation, Electrical and Electronics, SEEE</div></header>
-<div class="stage"><div class="ring"></div><button id="bot" aria-label="Tap the mascot"><img id="pic" src="m0.webp" alt="ASCIEE mascot"></button><p id="bubble">Tap me</p></div>
-<h1>11:11</h1>
-<p id="label"></p><div id="clock"></div>
-
-<section id="auth" hidden>
- <button id="go">Sign in with Google</button>
- <p>Use your regno@sastra.ac.in account.</p>
- <a id="chrome" hidden style="color:#5ff0f0">Open in Chrome to sign in</a>
-</section>
-<section id="home" hidden>
- <h2 id="hello"></h2>
- <p>You’re registered. The first challenge is coming soon.</p>
- <button class="link out">Log out</button>
-</section>
+<div class="stage" id="stage"><div class="beam"></div><div class="ring"></div><button id="bot" aria-label="Tap the mascot"><img id="pic" src="m0.webp" alt="ASCIEE mascot"></button></div>
+<section id="auth" hidden><h1>11:11</h1><p>Make a wish. Crack the circuit.</p><button id="go">Sign in with Google</button><p>Use your regno@sastra.ac.in account.</p><a id="chrome" hidden style="color:#5ff0f0">Open in Chrome to sign in</a></section>
+<section id="home" hidden><h2 id="hello"></h2><p id="label"></p><div id="clock"></div>
+ <button id="start" hidden></button>
+ <p id="streak"></p><div id="cells"></div><p id="stats"></p>
+ <button class="quiet" id="out">Log out</button></section>
+<section id="quiz" hidden><div id="bar"></div><p id="left"></p><div id="qs"></div><button id="send">Lock in my answers</button></section>
 <p id="msg" role="status">Connecting…</p>
 </main>
-
-<script>
-const $=id=>document.getElementById(id);
-function tick(){
-  const now=Date.now(), ist=now+19800000, t=ist%86400000/1000;
-  const open=40260, close=82800, result=83460;
-  const [label,end]=t<open?['Challenge opens in',open]:t<close?['Challenge closes in',close]:t<result?['Results in',result]:['Next challenge in',open+86400];
-  const s=Math.ceil(end-t);
-  $('label').textContent=label;
-  $('clock').textContent=[s/3600,s/60%60,s%60].map(n=>String(Math.floor(n)).padStart(2,'0')).join(':');
-}
-tick();setInterval(tick,500);
-
-const c=$('fx'),x=c.getContext('2d');
-let dots=[];
-function size(){c.width=innerWidth;c.height=innerHeight;dots=Array.from({length:50},()=>({x:Math.random()*c.width,y:Math.random()*c.height,v:.2+Math.random()*.6}))}
-size();addEventListener('resize',size);
-(function draw(){
-  x.clearRect(0,0,c.width,c.height);
-  x.fillStyle='#5ff0f066';
-  for(const d of dots){d.y-=d.v;if(d.y<0)d.y=c.height;x.fillRect(d.x,d.y,2,2+d.v*8)}
-  if(!matchMedia('(prefers-reduced-motion:reduce)').matches)requestAnimationFrame(draw);
-})();
-addEventListener('pointermove',e=>$('bot').style.transform=`rotateY(${(e.clientX/innerWidth-.5)*30}deg)`);
-
-const pic=$('pic'), lines=['Ready for 11:11?','Charge that brain!','Keep your streak alive','Ohm my, you’re back!','Think fast, solder faster'];
-let n=0;
-for(let i=0;i<6;i++) new Image().src=`m${i}.webp`;
-function play(cls){pic.className='';void pic.offsetWidth;pic.className=cls}
-pic.onanimationend=()=>pic.className='';
-function next(){
-  if(pic.className) return;
-  play('swap');
-  setTimeout(()=>{n=(n+1)%6;pic.src=`m${n}.webp`},350);
-}
-let auto=setInterval(next,4500);
-$('bot').onclick=()=>{
-  clearInterval(auto);auto=setInterval(next,4500);
-  play('jump');$('bubble').textContent=lines[Math.floor(Math.random()*lines.length)];
-};
-</script>
-
 <script type="module">
-const $=id=>document.getElementById(id);
-const say=t=>$('msg').textContent=t;
-const V='https://www.gstatic.com/firebasejs/12.0.0/';
+const $=id=>document.getElementById(id), say=t=>$('msg').textContent=t;
+$('bot').onclick=()=>{const p=$('pic');p.className='';void p.offsetWidth;p.className='jump'};
+addEventListener('pointermove',e=>$('bot').style.transform=`rotateY(${(e.clientX/innerWidth-.5)*30}deg)`);
 try{
-  const {firebaseConfig}=await import('./config.js');
-  if(firebaseConfig.apiKey==='PASTE_HERE') throw new Error('setup');
-  const [{initializeApp},A,F]=await Promise.all(['app','auth','firestore'].map(n=>import(V+'firebase-'+n+'.js')));
-  const app=initializeApp(firebaseConfig), auth=A.getAuth(app), db=F.getFirestore(app);
-  const show=id=>['auth','home'].forEach(s=>$(s).hidden=s!==id);
-  const google=new A.GoogleAuthProvider();
-  google.setCustomParameters({hd:'sastra.ac.in',prompt:'select_account'});
-
-  if(/Instagram|FBAN|FBAV/.test(navigator.userAgent)){
-    $('go').hidden=true;
-    $('chrome').hidden=false;
-    if(/Android/.test(navigator.userAgent)) $('chrome').href=`intent://${location.host}${location.pathname}#Intent;scheme=https;package=com.android.chrome;end`;
-    else $('chrome').textContent='Open this page in Safari or Chrome to sign in (use the ⋯ menu).';
-  }
-
-  async function enter(user){
-    if(!user) return show('auth');
-    if(!user.emailVerified || !/^\d+@sastra\.ac\.in$/.test(user.email)){
-      await A.signOut(auth);
-      throw new Error('wrong-mail');
-    }
-    await user.getIdToken(true);
-    const ref=F.doc(db,'users',user.uid);
-    let snap=await F.getDoc(ref);
-    const regNo=user.email.split('@')[0];
-    if(!snap.exists()){
-      let name=(user.displayName||'').trim().slice(0,40).trim();
-      if(name.length<2) name=regNo;
-      await F.setDoc(ref,{name,regNo,joinedAt:F.serverTimestamp()});
-      snap=await F.getDoc(ref);
-    }
-    $('hello').textContent='Hi, '+snap.data().name;
-    show('home');
-  }
-  const safeEnter=u=>enter(u).then(()=>{if(u)say('')}).catch(e=>say(e.message==='wrong-mail'?'Please sign in with your regno@sastra.ac.in account.':'Could not load your account. Check your internet and reload.'));
-  $('go').onclick=async()=>{
-    $('go').disabled=true;say('');
-    try{await A.signInWithPopup(auth,google)}
-    catch(e){say(e.code==='auth/popup-blocked'?'Allow pop-ups for this page, then tap again.':'Sign-in did not finish. Try again.')}
-    $('go').disabled=false;
-  };
-  document.querySelectorAll('.out').forEach(b=>b.onclick=()=>A.signOut(auth));
-  A.onAuthStateChanged(auth,safeEnter);
-}catch(e){
-  say(e.message==='setup'?'Setup pending: add your Firebase details in config.js.':'Could not connect. Check your internet and config.js.');
+const {A,F,auth,db,ref,read,el,today,login}=await import('./common.js');
+let user,me,day,sub,date,timer,picks=[];
+const show=id=>{['auth','home','quiz'].forEach(s=>$(s).hidden=s!==id);$('stage').classList.toggle('small',id==='quiz')};
+if(/Instagram|FBAN|FBAV/.test(navigator.userAgent)){
+  $('go').hidden=true;$('chrome').hidden=false;
+  if(/Android/.test(navigator.userAgent)) $('chrome').href=`intent://${location.host}${location.pathname}#Intent;scheme=https;package=com.android.chrome;end`;
+  else $('chrome').textContent='Open this page in Safari to sign in (use the ⋯ menu).';
 }
-</script>
-</body>
-</html>
+$('go').onclick=()=>login('sastra.ac.in').catch(()=>say('Sign-in did not finish. Allow pop-ups and try again.'));
+$('out').onclick=()=>A.signOut(auth);
+
+async function home(){
+  clearInterval(timer);date=today();
+  day=await read('days',date);
+  sub=day&&await read('days',date,'subs',user.uid);
+  const s=await read('stats',user.uid)||{streak:0,best:0,total:0,played:0};
+  $('hello').textContent='Hi, '+me.name;
+  $('streak').textContent=`Charge: ${s.streak} challenge streak`;
+  $('cells').replaceChildren();
+  for(let i=0;i<7;i++) el('i','',$('cells')).className=i<s.streak?'on':'';
+  const badge=s.best>=15?'Superconductor':s.best>=7?'High voltage':s.best>=3?'Live wire':'Spark';
+  $('stats').textContent=`${badge} badge. ${s.total} points from ${s.played} challenges.`;
+  show('home');tick();timer=setInterval(tick,500);
+}
+function tick(){
+  if(today()!==date) return home();
+  const now=Date.now(), open=Date.parse(date+'T11:11:00+05:30'), close=Date.parse(date+'T23:00:00+05:30');
+  let label, end=0, button='', skew=0;
+  try{skew=+localStorage.getItem(date)||0}catch{}
+  const over=sub&&!sub.submitted&&now+skew>sub.started.toMillis()+day.seconds*1000;
+  if(!day){label='No challenge today. Check our story for the next one.'}
+  else if(now<open){label=day.title+' opens in';end=open}
+  else if(sub?.submitted){label=day.published?`You scored ${sub.score} points today!`:'Locked in. Results at 11:11 PM.'}
+  else if(over){label='Time ran out on this one. Come back for the next!'}
+  else if(now<close){label=`${day.title} (${day.level}, ${day.count} questions) closes in`;end=close;button=sub?'Resume':`Start: ${day.seconds} seconds`}
+  else label=day.published?'Results are out. See our story!':'Closed. Results at 11:11 PM.';
+  $('label').textContent=label;
+  $('clock').textContent=end?new Date(Math.max(0,end-now)).toISOString().slice(11,19):'';
+  $('start').hidden=!button;$('start').textContent=button;
+}
+$('start').onclick=async()=>{
+  $('start').disabled=true;say('');
+  try{
+    const at=ref('days',date,'subs',user.uid);
+    if(!sub){
+      await F.setDoc(at,{name:me.name,regNo:me.regNo,started:F.serverTimestamp()});
+      sub=(await F.getDoc(at)).data();
+      try{localStorage.setItem(date,sub.started.toMillis()-Date.now())}catch{}
+    }
+    const {questions}=await read('days',date,'private','paper');
+    let skew=0;try{skew=+localStorage.getItem(date)||0}catch{}
+    play(questions,sub.started.toMillis()+day.seconds*1000-skew);
+  }catch{say('Could not start. Check your internet and try again.')}
+  $('start').disabled=false;
+};
+function play(questions,end){
+  clearInterval(timer);show('quiz');picks=questions.map(()=>-1);$('qs').replaceChildren();
+  questions.forEach((q,i)=>{
+    el('h3',`${i+1}. ${q.q}`,$('qs')).style.margin='18px 0 0';
+    q.o.map((text,j)=>({text,j,r:Math.random()})).sort((a,b)=>a.r-b.r).forEach(o=>{
+      const b=el('button',o.text,$('qs'));b.className='opt';b.dataset.q=i;
+      b.onclick=()=>{picks[i]=o.j;document.querySelectorAll(`[data-q="${i}"]`).forEach(x=>x.classList.toggle('on',x===b))};
+    });
+  });
+  const run=()=>{
+    const ms=end-Date.now();
+    $('bar').style.width=Math.max(0,ms/day.seconds/10)+'%';
+    $('left').textContent=Math.max(0,Math.ceil(ms/1000))+' seconds left';
+    if(ms<=0) finish();
+  };
+  timer=setInterval(run,500);run();
+}
+async function finish(){
+  clearInterval(timer);$('send').disabled=true;
+  try{
+    await F.updateDoc(ref('days',date,'subs',user.uid),{answers:picks,submitted:F.serverTimestamp()});
+    await home();$('bot').click();say('');
+  }catch{say('Not saved. Check your internet and tap again. Late answers are not accepted.')}
+  $('send').disabled=false;
+}
+$('send').onclick=finish;
+A.onAuthStateChanged(auth,async u=>{
+  clearInterval(timer);user=u;
+  if(!u){show('auth');return}
+  if(!/^\d+@sastra\.ac\.in$/.test(u.email)){await A.signOut(auth);say('Please use your regno@sastra.ac.in account.');return}
+  try{
+    me=await read('users',u.uid);
+    if(!me){
+      const regNo=u.email.split('@')[0];
+      let name=(u.displayName||'').trim().slice(0,40).trim();if(name.length<2)name=regNo;
+      await F.setDoc(ref('users',u.uid),{name,regNo,joinedAt:F.serverTimestamp()});
+      me={name,regNo};
+    }
+    await home();say('');
+  }catch{say('Could not load. Check your internet and reload.')}
+});
+say('');
+}catch{say('Could not connect. Check your internet and config.js.')}
+</script></body></html>
