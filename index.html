@@ -106,7 +106,7 @@ async function scorecard(d,mine){
   const [logo,bot]=await Promise.all([load('logo.jpg'),load('m0.webp')]);
   const g=x.createLinearGradient(0,0,1080,1350);g.addColorStop(0,'#0f4c5c');g.addColorStop(.6,'#000');g.addColorStop(1,'#2a1457');x.fillStyle=g;x.fillRect(0,0,1080,1350);
   x.strokeStyle='#5ff0f0';x.lineWidth=6;x.strokeRect(30,30,1020,1290);
-  x.fillStyle='#fff';x.fillRect(70,70,170,170);x.drawImage(logo,80,80,150,150);
+  x.save();x.beginPath();x.arc(155,155,82,0,7);x.clip();x.drawImage(logo,73,73,164,164);x.restore();
   const text=(t,px,y,col='#fff')=>{x.font=`700 ${px}px 'Chakra Petch',sans-serif`;x.fillStyle=col;x.textAlign='center';x.fillText(t,540,y,940)};
   text('ASCIEE 11:11',70,170,'#5ff0f0');text(d,34,230,'#9fb3ba');
   text(me.name,70,360);text(me.regNo,40,420,'#9fb3ba');
