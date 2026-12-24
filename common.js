@@ -14,3 +14,7 @@ export function login(hd){
   g.setCustomParameters(hd?{hd,prompt:'select_account'}:{prompt:'select_account'});
   return A.signInWithPopup(auth,g);
 }
+
+export const INSTA='https://www.instagram.com/asciee_sastra';
+const norm=s=>String(s??'').toLowerCase().replace(/\s+/g,' ').trim();
+export const correct=(t='one',key,a)=>t!=='feedback'&&norm(a)!==''&&(t==='text'?String(key).split('|').map(norm).includes(norm(a)):String(a)===String(key));
