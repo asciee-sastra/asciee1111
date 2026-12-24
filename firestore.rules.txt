@@ -25,6 +25,7 @@ service cloud.firestore {
         && request.resource.data.name.size() <= 40
         && request.resource.data.regNo == request.auth.token.email.split('@')[0]
         && request.resource.data.joinedAt == request.time;
+      allow delete: if admin();
     }
     match /days/{d} {
       allow read: if student() || admin();

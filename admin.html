@@ -1,20 +1,29 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ASCIEE organizers</title>
-<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;700&display=swap" rel="stylesheet"><link href="style.css" rel="stylesheet"><style>textarea{height:110px}#msg{position:fixed;left:12px;right:12px;bottom:12px;z-index:30;background:#10303a;border-radius:12px;padding:10px;margin:0}#msg:empty{display:none}main{padding-bottom:110px}main{max-width:640px}canvas{width:100%;margin-top:12px}h2{margin-top:24px}</style></head><body><main>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;700&display=swap" rel="stylesheet"><link href="style.css" rel="stylesheet"><style>textarea{height:110px}#msg{position:fixed;left:12px;right:12px;bottom:12px;z-index:30;background:#10303a;border-radius:12px;padding:10px;margin:0}#msg:empty{display:none}#tabs{display:grid;grid-template-columns:repeat(3,1fr)}.help{color:#9fb3ba;text-align:left;margin:14px 0}.warn{background:#3a0d12;color:#ffb4b4;border:1px solid #ff6b6b}.row{cursor:pointer}main{padding-bottom:110px}main{max-width:640px}canvas{width:100%;margin-top:12px}h2{margin-top:24px}</style></head><body><main>
 <h1>Organizer room</h1><button id="go" disabled>Sign in with Google</button><p id="msg" role="status">Loading, please wait…</p>
 <section id="panel" hidden>
- <input id="date" type="date"><input id="title" placeholder="Title, e.g. Circuit Monday" maxlength="30">
- <select id="level"><option>Easy</option><option>Medium</option><option>Hard</option></select>
- <label>Opens (IST)<input id="from" type="time" value="11:11"></label><label>Closes (IST)<input id="to" type="time" value="23:00"></label>
- <input id="seconds" type="number" placeholder="Total seconds for all questions" value="90">
- <div id="qbox"></div><button class="quiet" id="add">+ Add question</button><button class="quiet" id="bank">Open question bank</button>
- <button id="save">Save challenge</button>
- <h2>Results for the date above</h2>
- <button id="status">Show live status (not published)</button><button class="quiet" id="feedback">Feedback summary</button>
- <button class="quiet" id="preview">Preview results now (CSV, not published)</button>
- <button id="publish">Publish results</button><button id="today">Story: today’s top 10</button><button id="overall">Story: overall top 10</button><button id="weekly">Story: this week</button><button id="monthly">Story: this month</button>
- <button class="quiet" id="reset">Reset this day’s entries (for testing)</button>
- <button class="quiet" id="csv">Download all records (CSV)</button>
- <canvas id="card" width="1080" height="1920" hidden></canvas><a id="dl" hidden style="color:#5ff0f0">Download story image</a><button class="quiet" id="shut" hidden>✕ Close image</button>
+ <nav id="tabs"><button data-t="home" class="on">Overview</button><button data-t="make">Challenge</button><button data-t="results">Results</button><button data-t="people">Students</button><button data-t="export">Export</button><button data-t="danger">Delete</button></nav>
+ <label id="datebar" hidden>Challenge date<input id="date" type="date"></label>
+ <div data-pane="home"><p class="help">A quick look at your competition. Tap a challenge to open it.</p><div class="tiles" id="tiles"></div><div id="days"></div><button class="quiet" id="refresh">Refresh</button></div>
+ <div data-pane="make" hidden><p class="help">1. Pick the date. 2. Add questions. 3. Save. Students see it between the opening and closing times.</p>
+  <input id="title" placeholder="Title, e.g. Circuit Monday" maxlength="30"><select id="level"><option>Easy</option><option>Medium</option><option>Hard</option></select>
+  <label>Opens (IST)<input id="from" type="time" value="11:11"></label><label>Closes (IST)<input id="to" type="time" value="23:00"></label>
+  <label>Total seconds for the quiz<input id="seconds" type="number" value="90"></label>
+  <div id="qbox"></div><button class="quiet" id="add">+ Add question</button><button class="quiet" id="bank">Open question bank</button><button id="save">Save challenge</button></div>
+ <div data-pane="results" hidden><p class="help">Check first, publish after closing time, then download a poster for Instagram.</p>
+  <button id="status">Show live status (only you)</button><button class="quiet" id="preview">Download preview (CSV)</button><button class="quiet" id="feedback">Feedback summary</button>
+  <button id="publish">Publish results to students</button>
+  <h2>Posters</h2><button id="today">Selected day: top 10</button><button id="weekly">That week: top 10</button><button id="monthly">That month: top 10</button><button id="overall">Overall: top 10</button>
+  <canvas id="card" width="1080" height="1920" hidden></canvas><a id="dl" hidden style="color:#5ff0f0">Download poster</a><button class="quiet" id="shut" hidden>✕ Close image</button></div>
+ <div data-pane="people" hidden><p class="help">Everyone who registered. Tap a student for their full record.</p><input id="find" placeholder="Search name or register number"><div id="list"></div></div>
+ <div data-pane="export" hidden><p class="help">CSV files open in Excel or Google Sheets. Times are in IST.</p>
+  <button id="x_students">Students and points</button><button id="x_answers">Every attempt and answer</button><button id="x_questions">All challenges and answer keys</button>
+  <button class="quiet" id="x_all">Full backup (one JSON file)</button></div>
+ <div data-pane="danger" hidden><p class="help">These cannot be undone. Each one shows a warning and asks you to type DELETE. Take a full backup first.</p>
+  <h2>One day (date above)</h2><button class="warn" id="reset">Clear this day’s attempts and points</button><button class="warn" id="dropday">Delete this challenge completely</button>
+  <h2>Whole competition</h2><label>Count points only from this date<input id="since" type="date"></label><button class="warn" id="restart">Delete attempts before that date</button>
+  <button class="warn" id="clear">Delete all attempts and points</button><button class="warn" id="wipe">Delete everything</button>
+  <p class="help">To remove one student, open them in the Students tab.</p></div>
 </section></main>
 <script>
 const show=t=>document.getElementById('msg').textContent=t;
@@ -26,7 +35,7 @@ setTimeout(()=>{if(document.getElementById('go').disabled&&document.getElementBy
 import {A,F,auth,db,$,today,ref,read,login,correct,el,week,shown,lists,sheet} from './common.js';
 const say=t=>$('msg').textContent=t;
 const all=async(...p)=>(await F.getDocs(F.collection(db,...p))).docs.map(d=>({id:d.id,...d.data()}));
-const act=(id,fn)=>$(id).onclick=async()=>{$(id).disabled=true;say('Working…');try{say(await fn()||'Done.')}catch(e){say(e.message);if(e.at){e.at.scrollIntoView({behavior:'smooth',block:'center'});e.at.classList.add('bad');setTimeout(()=>e.at.classList.remove('bad'),4000)}}$(id).disabled=false};
+const act=(id,fn)=>$(id).onclick=async()=>{$(id).disabled=true;say('Working…');try{say(await fn()||'Done.')}catch(e){say(e.message);if(e.at){const p=e.at.closest('[data-pane]');if(p)go(p.dataset.pane);e.at.scrollIntoView({behavior:'smooth',block:'center'});e.at.classList.add('bad');setTimeout(()=>e.at.classList.remove('bad'),4000)}}$(id).disabled=false};
 const stop=(m,at)=>{throw Object.assign(Error(m),{at:typeof at==='string'?$(at):at})};
 $('go').onclick=()=>{say('Opening Google sign-in…');login().catch(e=>say(e.code+': '+e.message))};
 $('go').disabled=false;say('Ready. Tap the button to sign in.');
@@ -35,7 +44,7 @@ A.onAuthStateChanged(auth,async u=>{
   const ok=await read('admins',u.email).then(Boolean,()=>false);
   $('panel').hidden=!ok;$('go').hidden=ok;
   say(ok?'':u.email+' is not an organizer.');
-  if(!ok) A.signOut(auth);else{$('date').value=today();load()}
+  if(!ok) A.signOut(auth);else{$('date').value=today();load();go('home')}
 });
 function addQ(q={t:'one',q:'',o:[]},key='',why=''){
   const c=document.createElement('div');c.className='card';
@@ -139,30 +148,6 @@ act('feedback',async()=>{
   return 'Opened.';
 });
 act('status',async()=>{await status();return 'Preview only. Students cannot see this.'});
-act('reset',async()=>{
-  const d=$('date').value, day=await read('days',d), m=await read('meta','state')||{last:'',before:''};
-  if(!day) throw Error('No challenge on this date.');
-  if(day.published&&m.last!==d) throw Error('Only the latest published day can be reset.');
-  if(!confirm(`Delete ALL entries for ${d} and undo its points? This cannot be undone.`)) return 'Cancelled.';
-  const subs=await all('days',d,'subs'), stats=Object.fromEntries((await all('stats')).map(s=>[s.id,s]));
-  for(let i=0;i<subs.length;i+=150){
-    const b=F.writeBatch(db);
-    for(const s of subs.slice(i,i+150)){
-      const c=stats[s.id];
-      if(c?.last===d){
-        const {id,...now}=c, p=s.prev||{...now,total:now.total-(s.score||0),played:now.played-1,streak:Math.max(0,now.streak-1),last:''};
-        p.played>0?b.set(ref('stats',s.id),p):b.delete(ref('stats',s.id));
-      }
-      b.delete(ref('days',d,'subs',s.id));
-    }
-    await b.commit();
-  }
-  const back=m.last===d?day.prevMeta||{last:'',before:''}:m;
-  const left=await all('stats'), b=F.writeBatch(db);
-  b.update(ref('days',d),{published:false});
-  if(m.last===d){b.set(ref('meta','state'),back);b.set(ref('boards','latest'),{date:back.last,today:[],...lists(left,back.last)})}
-  await b.commit();return `Reset ${subs.length} entries for ${d}.`;
-});
 act('publish',async()=>{
   const d=$('date').value,{day,m,rows}=await compute(d);
   if(day.published) return 'Already published.';
@@ -258,10 +243,112 @@ const period=(key,title)=>async()=>{
   await story(title,rows,['Keep your streak alive']);
 };
 act('weekly',period('week','This week'));act('monthly',period('month','This month'));
-act('csv',async()=>{
-  const stats=Object.fromEntries((await all('stats')).map(s=>[s.id,s]));
-  const rows=(await all('users')).map(u=>{const s=stats[u.id]||{};return [u.name,u.regNo,u.joinedAt.toDate().toISOString().slice(0,10),s.played||0,s.total||0,s.streak||0,s.best||0]});
-  const csv=[['Name','Register no','Joined','Played','Points','Streak','Best streak'],...rows].map(r=>r.map(v=>`"${String(v).replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')}"`).join(',')).join('\n');
-  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='asciee-records.csv';a.click();
-});
+const ist=t=>t?new Date(t.toMillis()+19800000).toISOString().replace('T',' ').slice(0,19):'';
+function go(t){
+  document.querySelectorAll('[data-pane]').forEach(p=>p.hidden=p.dataset.pane!==t);
+  document.querySelectorAll('[data-t]').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
+  $('datebar').hidden=!['make','results','danger'].includes(t);
+  if(t==='home') overview().catch(e=>say(e.message));
+  if(t==='people') people().catch(e=>say(e.message));
+}
+document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{say('');go(b.dataset.t)});
+async function data(){
+  const [users,stats,days]=await Promise.all([all('users'),all('stats'),all('days')]);
+  days.sort((a,b)=>a.id.localeCompare(b.id));
+  await Promise.all(days.map(async d=>{[d.subs,d.paper,d.key]=await Promise.all([all('days',d.id,'subs'),read('days',d.id,'private','paper'),read('keys',d.id)])}));
+  return {users,stats:Object.fromEntries(stats.map(s=>[s.id,s])),days};
+}
+const row=(box,a,b)=>{const r=el('div','',box);r.className='row';el('span',a,r);el('b',b,r);return r};
+async function overview(){
+  const x=await data(), t=$('tiles'), box=$('days');t.replaceChildren();box.replaceChildren();
+  for(const [k,v] of [['Registered students',x.users.length],['Challenges',x.days.length],['Total attempts',x.days.reduce((n,d)=>n+d.subs.length,0)],['Played today',x.days.find(d=>d.id===today())?.subs.length||0]]){const c=el('div','',t);c.className='tile';el('b',v,c);el('span',k,c)}
+  if(!x.days.length) el('p','No challenges yet. Open the Challenge tab to make your first one.',box);
+  for(const d of [...x.days].reverse()){
+    const now=Date.now(), st=d.published?'Published':now<d.open.toMillis()?'Scheduled':now<d.close.toMillis()?'Open now':'Needs publishing';
+    row(box,`${d.id} · ${d.title} (${d.subs.length} played)`,st).onclick=()=>{$('date').value=d.id;load();go('make')};
+  }
+}
+async function people(){
+  const x=await data(), box=$('list');
+  const draw=()=>{
+    const q=$('find').value.toLowerCase();box.replaceChildren();
+    const found=x.users.filter(u=>(u.name+u.regNo).toLowerCase().includes(q)).sort((a,b)=>a.regNo.localeCompare(b.regNo));
+    el('p',`${found.length} student(s)`,box);
+    for(const u of found) row(box,`${u.name} (${u.regNo})`,`${x.stats[u.id]?.total||0} pts`).onclick=()=>profile(x,u);
+  };
+  $('find').oninput=draw;draw();
+}
+const answerRows=(x,users)=>{
+  const out=[['Date','Challenge','Register no','Name','Started','Submitted','Day score','Question no','Question','Answer','Result','Correct answer']];
+  for(const d of x.days) for(const s of d.subs){
+    if(users&&!users.includes(s.id)) continue;
+    (d.paper?.questions||[]).forEach((q,i)=>out.push([d.id,d.title,s.regNo,s.name,ist(s.started),ist(s.submitted),s.score??'',i+1,q.q,shown(q,s.answers?.[i]),q.t==='feedback'?'Feedback':correct(q.t,d.key.answers[i],s.answers?.[i])?'Correct':'Wrong',q.t==='feedback'?'':q.t==='text'?d.key.answers[i]:shown(q,d.key.answers[i])]));
+  }
+  return out;
+};
+const studentRows=x=>[['Name','Register no','Email','Registered (IST)','Played','Points','Streak','Best streak'],...x.users.map(u=>{const s=x.stats[u.id]||{};return [u.name,u.regNo,u.regNo+'@sastra.ac.in',ist(u.joinedAt),s.played||0,s.total||0,s.streak||0,s.best||0]})];
+function profile(x,u){
+  const box=sheet(`${u.name} (${u.regNo})`), s=x.stats[u.id]||{};
+  row(box,'Registered',ist(u.joinedAt));row(box,'Points',s.total||0);row(box,'Challenges counted',s.played||0);row(box,'Best streak',s.best||0);
+  for(const d of [...x.days].reverse()){
+    const a=d.subs.find(z=>z.id===u.id);if(!a) continue;
+    const c=el('div','',box);c.className='card';el('h3',`${d.id} · ${d.title}`,c);
+    el('p',`Score: ${a.score??'not published'}. Started ${ist(a.started)}. Submitted ${ist(a.submitted)||'no'}.`,c);
+    (d.paper?.questions||[]).forEach((q,i)=>el('p',`${i+1}. ${q.q}: ${shown(q,a.answers?.[i])||'no answer'} ${q.t==='feedback'?'':correct(q.t,d.key.answers[i],a.answers?.[i])?'✅':'❌'}`,c));
+  }
+  el('button','Download this record (CSV)',box).onclick=()=>download(`record-${u.regNo}.csv`,answerRows(x,[u.id]));
+  const del=el('button','Remove this student',box);del.className='warn';
+  del.onclick=()=>danger(`Remove ${u.name}`,'Deletes their profile, every attempt and their points. Their Google sign-in still exists, so they can register again as a new student.',async()=>{
+    await commit([...x.days.filter(d=>d.subs.some(z=>z.id===u.id)).map(d=>b=>b.delete(ref('days',d.id,'subs',u.id))),b=>b.delete(ref('stats',u.id)),b=>b.delete(ref('users',u.id))]);
+    await rebuild();go('people');
+  });
+}
+async function commit(ops){for(let i=0;i<ops.length;i+=400){const b=F.writeBatch(db);ops.slice(i,i+400).forEach(f=>f(b));await b.commit()}}
+async function rebuild(){
+  const x=await data(), st={};let m={last:'',before:''};
+  for(const d of x.days.filter(d=>d.published)){
+    const id=d.id;
+    for(const s of d.subs){
+      if(s.score==null) continue;
+      const p=st[s.id]||{total:0,played:0,streak:0,best:0,last:'',saved:false};
+      const save=!p.saved&&m.before!==''&&p.last===m.before, streak=p.last!==''&&(p.last===m.last||save)?p.streak+1:1;
+      st[s.id]={name:s.name,regNo:s.regNo,total:p.total+s.score,played:p.played+1,streak,best:Math.max(p.best,streak),last:id,saved:streak>1&&(p.saved||save),wk:week(id),wp:(p.wk===week(id)?p.wp:0)+s.score,mo:id.slice(0,7),mp:(p.mo===id.slice(0,7)?p.mp:0)+s.score};
+    }
+    m={last:id,before:m.last};
+  }
+  const latest=x.days.find(d=>d.id===m.last);
+  await commit([...Object.keys(x.stats).filter(k=>!st[k]).map(k=>b=>b.delete(ref('stats',k))),...Object.entries(st).map(([k,v])=>b=>b.set(ref('stats',k),v)),
+    b=>b.set(ref('meta','state'),m),
+    b=>latest?b.set(ref('boards','latest'),{date:m.last,today:latest.kind==='feedback'?[]:latest.subs.filter(s=>s.score!=null).sort((a,b)=>b.score-a.score||a.secs-b.secs).slice(0,10).map(s=>({name:s.name,regNo:s.regNo,points:s.score})),...lists(Object.values(st),m.last)}):b.delete(ref('boards','latest'))]);
+}
+function danger(title,text,run){
+  const box=sheet('⚠️ '+title);el('p',text,box);el('p','This cannot be undone.',box);
+  el('button','Download full backup first',box).onclick=()=>backup().catch(e=>say(e.message));
+  const i=el('input','',box);i.placeholder='Type DELETE to confirm';
+  const b=el('button','Yes, delete',box);b.className='warn';b.disabled=true;
+  i.oninput=()=>b.disabled=i.value.trim()!=='DELETE';
+  b.onclick=async()=>{b.disabled=true;say('Deleting…');try{await run();document.querySelector('.sheet')?.remove();say('Done.')}catch(e){say('Stopped: '+e.message+'. Run it again to finish.')}};
+}
+const unpublish=d=>b=>b.update(ref('days',d),{published:false});
+const subsOf=(days)=>days.flatMap(d=>d.subs.map(s=>b=>b.delete(ref('days',d.id,'subs',s.id))));
+const dayDocs=d=>[['days',d,'private','paper'],['days',d,'private','review'],['keys',d],['days',d]].map(p=>b=>b.delete(ref(...p)));
+async function chosen(){const x=await data(), d=x.days.find(d=>d.id===$('date').value);if(!d) stop('No challenge on this date.','date');return d}
+act('reset',async()=>{const d=await chosen();danger(`Clear ${d.id}`,`Deletes ${d.subs.length} attempt(s) and their points. The questions stay, and the day becomes unpublished.`,async()=>{await commit([...subsOf([d]),unpublish(d.id)]);await rebuild()});return 'Read the warning.'});
+act('dropday',async()=>{const d=await chosen();danger(`Delete ${d.id}`,`Deletes the challenge "${d.title}", ${d.subs.length} attempt(s) and their points.`,async()=>{await commit([...subsOf([d]),...dayDocs(d.id)]);await rebuild();$('date').value=today();load()});return 'Read the warning.'});
+act('restart',async()=>{
+  const from=$('since').value;if(!from) stop('Choose the starting date.','since');
+  const old=(await data()).days.filter(d=>d.id<from);
+  danger(`Count from ${from}`,`Deletes ${subsOf(old).length} attempt(s) from ${old.length} earlier day(s). Students and questions stay.`,async()=>{await commit([...subsOf(old),...old.map(d=>unpublish(d.id))]);await rebuild()});return 'Read the warning.'});
+act('clear',async()=>{const x=await data();danger('Delete all attempts and points',`Deletes ${subsOf(x.days).length} attempt(s) and all points. Students and questions stay.`,async()=>{await commit([...subsOf(x.days),...x.days.map(d=>unpublish(d.id))]);await rebuild()});return 'Read the warning.'});
+act('wipe',async()=>{const x=await data();danger('Delete everything',`Deletes ${x.users.length} student(s), ${x.days.length} challenge(s), all attempts and points. Only organizers and the question bank stay.`,async()=>{
+  await commit([...subsOf(x.days),...x.days.flatMap(d=>dayDocs(d.id)),...x.users.map(u=>b=>b.delete(ref('users',u.id))),...Object.keys(x.stats).map(k=>b=>b.delete(ref('stats',k))),b=>b.delete(ref('meta','state')),b=>b.delete(ref('boards','latest'))]);load()});return 'Read the warning.'});
+async function backup(){
+  const x=await data();x.bank=await all('bank');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(x,(k,v)=>v?.seconds!==undefined&&v?.nanoseconds!==undefined?new Date(v.seconds*1000).toISOString():v,1)],{type:'application/json'}));a.download=`asciee-backup-${today()}.json`;a.click();
+}
+act('x_all',backup);
+act('x_students',async()=>download('students.csv',studentRows(await data())));
+act('x_answers',async()=>download('attempts.csv',answerRows(await data())));
+act('x_questions',async()=>download('challenges.csv',[['Date','Title','Level','Published','Question no','Type','Question','Options','Correct answer'],...(await data()).days.flatMap(d=>(d.paper?.questions||[]).map((q,i)=>[d.id,d.title,d.level,d.published?'Yes':'No',i+1,q.t||'one',q.q,(q.o||[]).join('; '),q.t==='text'?d.key.answers[i]:q.t==='feedback'?'':shown(q,d.key.answers[i])]))]));
+$('refresh').onclick=()=>go('home');
 </script></body></html>
