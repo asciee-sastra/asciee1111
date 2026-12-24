@@ -29,4 +29,5 @@ export function sheet(title){
 }
 
 export const ranked=a=>a.map(r=>({...r,rank:1+a.filter(x=>x.points>r.points).length}));
-export const points=(day,right,secs,streak)=>Math.round(right*(100+20*Math.max(0,1-secs/day.seconds))*({Easy:1,Medium:1.5,Hard:2}[day.level])*(1+Math.min(streak-1,5)*.05));
+// right[i] is 1 or 0, secs[i] is the whole seconds spent on question i
+export const points=(day,right,secs,streak)=>Math.round(right.reduce((n,r,i)=>n+r*(100+20*Math.max(0,1-secs[i]/day.times[i])),0)*({Easy:1,Medium:1.5,Hard:2}[day.level])*(1+Math.min(streak-1,5)*.05));
