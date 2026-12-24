@@ -1,24 +1,34 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ASCIEE organizers</title>
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;700&display=swap" rel="stylesheet"><link href="style.css" rel="stylesheet"><style>textarea{height:110px}main{max-width:640px}canvas{width:100%;margin-top:12px}h2{margin-top:24px}</style></head><body><main>
-<h1>Organizer room</h1><button id="go">Sign in with Google</button><p id="msg" role="status"></p>
+<h1>Organizer room</h1><button id="go" disabled>Sign in with Google</button><p id="msg" role="status">Loading, please wait…</p>
 <section id="panel" hidden>
  <input id="date" type="date"><input id="title" placeholder="Title, e.g. Circuit Monday" maxlength="30">
  <select id="level"><option>Easy</option><option>Medium</option><option>Hard</option></select>
+ <label>Opens (IST)<input id="from" type="time" value="11:11"></label><label>Closes (IST)<input id="to" type="time" value="23:00"></label>
  <input id="seconds" type="number" placeholder="Total seconds for all questions" value="90">
  <div id="qbox"></div><button class="quiet" id="add">+ Add question</button>
  <button id="save">Save challenge</button>
  <h2>Results for the date above</h2>
+ <button id="status">Show live status (not published)</button><div id="board"></div>
  <button class="quiet" id="preview">Preview results now (CSV, not published)</button>
  <button id="publish">Publish results</button><button id="today">Story: today’s top 10</button><button id="overall">Story: overall top 10</button>
+ <button class="quiet" id="reset">Reset this day’s entries (for testing)</button>
  <button class="quiet" id="csv">Download all records (CSV)</button>
  <canvas id="card" width="1080" height="1920" hidden></canvas><a id="dl" hidden style="color:#5ff0f0">Download story image</a>
 </section></main>
+<script>
+const show=t=>document.getElementById('msg').textContent=t;
+addEventListener('error',e=>show('Error: '+(e.message||'a file did not load. Check your internet and reload.')),true);
+addEventListener('unhandledrejection',e=>show('Error: '+(e.reason?.message||e.reason)));
+setTimeout(()=>{if(document.getElementById('go').disabled&&document.getElementById('msg').textContent.startsWith('Loading'))show('Still loading. Your connection may be slow or blocking Google files.')},15000);
+</script>
 <script type="module">
 import {A,F,auth,db,$,today,ref,read,login,correct} from './common.js';
 const say=t=>$('msg').textContent=t;
 const all=async(...p)=>(await F.getDocs(F.collection(db,...p))).docs.map(d=>({id:d.id,...d.data()}));
 const act=(id,fn)=>$(id).onclick=async()=>{$(id).disabled=true;say('Working…');try{say(await fn()||'Done.')}catch(e){say(e.message)}$(id).disabled=false};
-$('go').onclick=()=>login().catch(e=>say(e.message));
+$('go').onclick=()=>{say('Opening Google sign-in…');login().catch(e=>say(e.code+': '+e.message))};
+$('go').disabled=false;say('Ready. Tap the button to sign in.');
 A.onAuthStateChanged(auth,async u=>{
   if(!u)return;
   const ok=await read('admins',u.email).then(Boolean,()=>false);
@@ -35,10 +45,12 @@ function addQ(q={t:'one',q:'',o:[]},key=''){
   s.onchange=hint;hint();c.lastChild.onclick=()=>c.remove();$('qbox').append(c);
 }
 $('add').onclick=()=>addQ();
+const hm=t=>new Date(t.toMillis()+19800000).toISOString().slice(11,16);
 async function load(){
   const d=$('date').value, day=await read('days',d), paper=day&&await read('days',d,'private','paper'), key=day&&await read('keys',d);
   $('title').value=day?.title||'';
   if(day){$('level').value=day.level;$('seconds').value=day.seconds}
+  $('from').value=day?hm(day.open):'11:11';$('to').value=day?hm(day.close):'23:00';$('board').replaceChildren();
   $('qbox').replaceChildren();
   if(paper) paper.questions.forEach((q,i)=>addQ(q,key.answers[i])); else addQ();
 }
@@ -46,7 +58,9 @@ $('date').onchange=load;
 act('save',async()=>{
   const d=$('date').value, title=$('title').value.trim(), seconds=+$('seconds').value, answers=[];
   if(!d||!title||!(seconds>=10)) throw Error('Fill the date, title and seconds (10 or more).');
-  if((await read('days',d))&&Date.now()>=Date.parse(d+'T11:11:00+05:30')) throw Error('This challenge already opened, so it cannot be changed.');
+  const at=t=>new Date(`${d}T${t}:00+05:30`), open=at($('from').value), close=at($('to').value);
+  if(!(close>open)) throw Error('Closing time must be after opening time.');
+  const old=await read('days',d), entries=old?(await all('days',d,'subs')).length:0;
   const questions=[...$('qbox').children].map((c,n)=>{
     const [s,i,a]=c.children, t=s.value, q=i.value.trim(), lines=a.value.split('\n').map(x=>x.trim()).filter(Boolean), bad=m=>{throw Error(`Question ${n+1}: ${m}`)};
     if(!q) bad('type the question.');
@@ -57,11 +71,12 @@ act('save',async()=>{
     answers.push(right.join(','));return {t,q,o:lines.map(x=>x.replace(/^\*/,''))};
   });
   if(!questions.length||questions.length>10) throw Error('Use 1 to 10 questions.');
+  if(entries&&!confirm(`${entries} student(s) already started. Changing questions can mismatch their answers. For a clean test, cancel and reset the day first. Save anyway?`)) return 'Not saved.';
   const b=F.writeBatch(db);
-  b.set(ref('days',d),{title,seconds,level:$('level').value,count:questions.length,published:false,open:new Date(d+'T11:11:00+05:30'),close:new Date(d+'T23:00:00+05:30')});
+  b.set(ref('days',d),{...old?.prevMeta&&{prevMeta:old.prevMeta},title,seconds,level:$('level').value,count:questions.length,published:!!old?.published,open,close});
   b.set(ref('days',d,'private','paper'),{questions});
   b.set(ref('keys',d),{answers});
-  await b.commit();return 'Saved. It opens at 11:11 AM on '+d;
+  await b.commit();return `Saved. Open ${$('from').value} to ${$('to').value} on ${d}.`+(old?.published?' Already published: reset the day to score it again.':'');
 });
 async function compute(d){
   const day=await read('days',d);
@@ -71,15 +86,15 @@ async function compute(d){
   const mult={Easy:1,Medium:1.5,Hard:2}[day.level];
   const rows=subs.filter(s=>s.submitted).map(s=>{
     const {id,...st}=stats[s.id]||{total:0,played:0,streak:0,best:0,last:'',saved:false};
-    if(st.last===d||s.score!=null) return s;
+    if(st.last===d||s.score!=null) return {score:0,right:0,secs:0,...s};
     const secs=(s.submitted.toMillis()-s.started.toMillis())/1000;
     const right=answers.filter((k,j)=>correct(questions[j].t,k,s.answers[j])).length;
     const save=!st.saved&&m.before!==''&&st.last===m.before;
     const streak=st.last!==''&&(st.last===m.last||save)?st.streak+1:1;
     const score=Math.round(right*(100+20*Math.max(0,1-secs/day.seconds))*mult*(1+Math.min(streak-1,5)*.05));
-    return {...s,secs,right,score,stat:{name:s.name,regNo:s.regNo,total:st.total+score,played:st.played+1,streak,best:Math.max(st.best,streak),last:d,saved:streak>1&&(st.saved||save)}};
+    return {...s,secs,right,score,prev:st,stat:{name:s.name,regNo:s.regNo,total:st.total+score,played:st.played+1,streak,best:Math.max(st.best,streak),last:d,saved:streak>1&&(st.saved||save)}};
   }).sort((a,b)=>b.score-a.score||a.secs-b.secs);
-  return {day,m,questions,rows};
+  return {day,m,questions,rows,stats,started:subs.length};
 }
 function download(name,rows){
   const csv=rows.map(r=>r.map(v=>`"${String(v??'').replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')}"`).join(',')).join('\n');
@@ -91,27 +106,60 @@ act('preview',async()=>{
   download(`preview-${d}.csv`,[['Rank','Name','Register no','Correct','Points','Seconds',...questions.map(q=>q.q)],...rows.map((r,i)=>[i+1,r.name,r.regNo,r.right,r.score,r.secs,...questions.map((q,j)=>shown(q,r.answers[j]))])]);
   return `Downloaded ${rows.length} entries. Nothing was published.`;
 });
+async function status(){
+  const {day,rows,started}=await compute($('date').value), box=$('board');box.replaceChildren();
+  const add=(a,b)=>{const r=document.createElement('div'),x=document.createElement('span'),y=document.createElement('b');r.className='row';x.textContent=a;y.textContent=b;r.append(x,y);box.append(r)};
+  add(day.published?'Published':Date.now()<day.open.toMillis()?'Not open yet':Date.now()<day.close.toMillis()?'Open now':'Closed, not published','');
+  add('Started',started);add('Submitted',rows.length);add('Not submitted',started-rows.length);
+  rows.slice(0,10).forEach((r,i)=>add(`${i+1}. ${r.name} (${r.right} correct)`,r.score));
+}
+act('status',async()=>{await status();return 'Preview only. Students cannot see this.'});
+act('reset',async()=>{
+  const d=$('date').value, day=await read('days',d), m=await read('meta','state')||{last:'',before:''};
+  if(!day) throw Error('No challenge on this date.');
+  if(day.published&&m.last!==d) throw Error('Only the latest published day can be reset.');
+  if(!confirm(`Delete ALL entries for ${d} and undo its points? This cannot be undone.`)) return 'Cancelled.';
+  const subs=await all('days',d,'subs'), stats=Object.fromEntries((await all('stats')).map(s=>[s.id,s]));
+  for(let i=0;i<subs.length;i+=150){
+    const b=F.writeBatch(db);
+    for(const s of subs.slice(i,i+150)){
+      const c=stats[s.id];
+      if(c?.last===d){
+        const {id,...now}=c, p=s.prev||{...now,total:now.total-(s.score||0),played:now.played-1,streak:Math.max(0,now.streak-1),last:''};
+        p.played>0?b.set(ref('stats',s.id),p):b.delete(ref('stats',s.id));
+      }
+      b.delete(ref('days',d,'subs',s.id));
+    }
+    await b.commit();
+  }
+  const back=m.last===d?day.prevMeta||{last:'',before:''}:m;
+  const top=(await all('stats')).sort((a,b)=>b.total-a.total).slice(0,10).map(r=>({name:r.name,points:r.total}));
+  const b=F.writeBatch(db);
+  b.update(ref('days',d),{published:false});
+  if(m.last===d){b.set(ref('meta','state'),back);b.set(ref('boards','latest'),{date:back.last,today:[],overall:top})}
+  await b.commit();$('board').replaceChildren();return `Reset ${subs.length} entries for ${d}.`;
+});
 act('publish',async()=>{
   const d=$('date').value,{day,m,rows}=await compute(d);
   if(day.published) return 'Already published.';
-  if(Date.now()<day.close.toMillis()) throw Error('Publish after 11 PM, when the challenge closes.');
+  if(Date.now()<day.close.toMillis()){await status();return 'Still open, so this is a preview only. Publish after the closing time.'}
   if(d<m.last) throw Error('A later date is already published.');
   for(let i=0;i<rows.length;i+=200){
     const b=F.writeBatch(db);
     for(const r of rows.slice(i,i+200)) if(r.stat){
-      b.update(ref('days',d,'subs',r.id),{score:r.score,right:r.right,secs:r.secs});b.set(ref('stats',r.id),r.stat);
+      b.update(ref('days',d,'subs',r.id),{score:r.score,right:r.right,secs:r.secs,prev:r.prev});b.set(ref('stats',r.id),r.stat);
     }
     await b.commit();
   }
   const top=(await all('stats')).sort((a,b)=>b.total-a.total).slice(0,10);
   const b=F.writeBatch(db);
-  b.update(ref('days',d),{published:true});
+  b.update(ref('days',d),{published:true,prevMeta:m});
   b.set(ref('meta','state'),{last:d,before:m.last});
   b.set(ref('boards','latest'),{date:d,today:rows.slice(0,10).map(r=>({name:r.name,points:r.score})),overall:top.map(r=>({name:r.name,points:r.total}))});
   await b.commit();return `Published for ${rows.length} participants.`;
 });
 const img=src=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=src});
-async function story(heading,rows,shout){
+async function story(heading,rows,shout,draft){
   const c=$('card'), x=c.getContext('2d'), [logo,bot]=await Promise.all([img('logo.jpg'),img('m0.webp')]);
   const g=x.createRadialGradient(540,0,0,540,0,1500);g.addColorStop(0,'#10505e');g.addColorStop(1,'#000');x.fillStyle=g;x.fillRect(0,0,1080,1920);
   ['#f5a81c','#ee1c25','#22c55e','#8b5cf6'].forEach((col,i)=>{x.fillStyle=col;x.fillRect(i*270,0,270,14)});
@@ -126,20 +174,23 @@ async function story(heading,rows,shout){
   text('@asciee_sastra',34,1880,'#5ff0f0');
   text('Shoutouts',48,1500,'#f5a81c');
   shout.forEach((s,i)=>text(s,34,1570+i*60,'#fff',60,'left',960-w));
+  if(draft) text('PREVIEW, NOT FINAL',44,330,'#ff6b6b',540,'center');
   c.hidden=$('dl').hidden=false;$('dl').href=c.toDataURL('image/png');$('dl').download=`asciee-${$('date').value}.png`;
 }
 act('today',async()=>{
-  const d=$('date').value,{rows:s}=await compute(d);
+  const d=$('date').value,{rows:s,day}=await compute(d);
   if(!s.length) throw Error('No submissions yet.');
   const fast=s.filter(a=>a.right).sort((a,b)=>b.right-a.right||a.secs-b.secs)[0];
-  await story('Leaderboard '+d,s.map(a=>({name:a.name,points:a.score})),[`${s.length} players took part`,...fast?[`Quickest mind: ${fast.name}`]:[]]);
+  await story('Leaderboard '+d,s.map(a=>({name:a.name,points:a.score})),[`${s.length} players took part`,...fast?[`Quickest mind: ${fast.name}`]:[]],!day.published);
 });
 act('overall',async()=>{
-  const s=(await all('stats')).sort((a,b)=>b.total-a.total);
-  if(!s.length) throw Error('No results yet.');
-  const m=await read('meta','state');
-  const top=s.filter(a=>a.last===m.last).sort((a,b)=>b.streak-a.streak)[0]||s[0];
-  await story('Overall leaderboard',s.map(a=>({name:a.name,points:a.total})),[`Longest live streak: ${top.name} (${top.streak})`]);
+  const d=$('date').value, day=await read('days',d), draft=day&&!day.published;
+  const map=Object.fromEntries((await all('stats')).map(x=>[x.id,x]));
+  if(draft) (await compute(d)).rows.forEach(r=>{if(r.stat) map[r.id]=r.stat});
+  const list=Object.values(map).sort((a,b)=>b.total-a.total);
+  if(!list.length) throw Error('No results yet.');
+  const top=[...list].sort((a,b)=>b.last.localeCompare(a.last)||b.streak-a.streak)[0];
+  await story('Overall leaderboard',list.map(a=>({name:a.name,points:a.total})),[`Longest live streak: ${top.name} (${top.streak})`],draft);
 });
 act('csv',async()=>{
   const stats=Object.fromEntries((await all('stats')).map(s=>[s.id,s]));

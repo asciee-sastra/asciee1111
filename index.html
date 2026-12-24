@@ -3,7 +3,14 @@
 <style>
 .stage{position:relative;height:300px;margin:8px 0;perspective:800px;transition:height .4s}
 .stage.small{height:130px}
-.stage{margin-bottom:56px}
+.stage{margin:52px 0 56px}
+#sparks{position:fixed;inset:0;z-index:-1;pointer-events:none}
+header{background:#0a232bcc;border:1px solid #1d5560;border-radius:18px;padding:12px;box-shadow:0 0 28px #5ff0f022}
+.ring+.ring{width:320px;height:320px;margin-left:-160px;bottom:-130px;opacity:.35;animation-duration:12s;animation-direction:reverse}
+#auth h1{background:linear-gradient(90deg,#5ff0f0,#8b5cf6,#f5a81c,#5ff0f0);background-size:300%;-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none;font-size:72px;animation:flow 6s linear infinite}@keyframes flow{to{background-position:300%}}
+#go,#start{box-shadow:0 0 26px #5ff0f088;animation:pulse 2s infinite}@keyframes pulse{50%{box-shadow:0 0 6px #5ff0f044;transform:scale(.98)}}
+.podium{display:flex;align-items:flex-end;gap:8px;margin:18px 0}.podium div{flex:1;min-width:0;overflow-wrap:anywhere;border-radius:14px 14px 4px 4px;padding:10px 4px;background:linear-gradient(#17505c,#061014);border-top:4px solid #f5a81c}.podium b{display:block;font-size:24px;color:#5ff0f0}
+.podium div:nth-child(1){order:2;min-height:150px}.podium div:nth-child(2){order:1;min-height:120px}.podium div:nth-child(3){order:3;min-height:100px}
 @media(min-width:900px){main{max-width:980px;display:grid;grid-template-columns:1fr 1fr;column-gap:48px;align-items:start}header,#msg{grid-column:1/-1}.stage{grid-column:1;grid-row:2/4;height:440px}main>section{grid-column:2}}
 #bot{position:relative;width:100%;height:100%;margin:0;padding:0;background:none;transition:transform .2s}
 #pic{height:100%;max-width:100%;object-fit:contain;transform-origin:bottom;animation:boot 1.6s ease-out,idle 3s 1.6s ease-in-out infinite;filter:drop-shadow(0 0 16px #5ff0f066)}
@@ -21,9 +28,9 @@ h1{font-size:46px;letter-spacing:3px;text-shadow:0 0 24px #5ff0f0aa}
 #bar{height:6px;border-radius:9px;background:linear-gradient(90deg,#8b5cf6,#5ff0f0);transition:width .5s linear}
 #cells{display:flex;gap:5px;margin:8px 0}#cells i{flex:1;height:14px;border-radius:3px;background:#10272d}#cells i.on{background:#22c55e;box-shadow:0 0 10px #22c55e}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
-</style></head><body><main>
+</style></head><body><canvas id="sparks"></canvas><main>
 <header><img src="logo.jpg" alt="ASCIEE logo"><div><b>ASCIEE</b>Association for Students of Communication, Instrumentation, Electrical and Electronics, SEEE</div></header>
-<div class="stage" id="stage"><div class="beam"></div><div class="ring"></div><button id="bot" aria-label="Tap the mascot"><img id="pic" src="m0.webp" alt="ASCIEE mascot"></button></div>
+<div class="stage" id="stage"><div class="beam"></div><div class="ring"></div><div class="ring"></div><button id="bot" aria-label="Tap the mascot"><img id="pic" src="m0.webp" alt="ASCIEE mascot"></button></div>
 <section id="auth" hidden><h1>11:11</h1><p>Make a wish. Crack the circuit.</p><button id="go">Sign in with Google</button><p>Use your regno@sastra.ac.in account.</p><a id="chrome" hidden style="color:#5ff0f0">Open in Chrome to sign in</a></section>
 <section id="home" hidden><h2 id="hello"></h2>
  <nav><button data-tab="play" class="on">Today</button><button data-tab="dash">My stats</button><button data-tab="rank">Ranks</button></nav>
@@ -35,6 +42,15 @@ h1{font-size:46px;letter-spacing:3px;text-shadow:0 0 24px #5ff0f0aa}
 <section id="quiz" hidden><div id="bar"></div><p id="left"></p><div id="qs"></div><button id="send">Lock in my answers</button></section>
 <p id="msg" role="status">Connecting…</p>
 </main>
+<script>
+(()=>{const c=document.getElementById('sparks'),x=c.getContext('2d');if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;
+const size=()=>{c.width=innerWidth;c.height=innerHeight};size();addEventListener('resize',size);
+const p=Array.from({length:40},()=>[Math.random(),Math.random(),Math.random()-.5,Math.random()-.5]);
+(function draw(){x.clearRect(0,0,c.width,c.height);x.fillStyle='#5ff0f0';
+ p.forEach((a,i)=>{a[0]=(a[0]+a[2]/2000+1)%1;a[1]=(a[1]+a[3]/2000+1)%1;const X=a[0]*c.width,Y=a[1]*c.height;x.fillRect(X,Y,2,2);
+  p.slice(i+1).forEach(b=>{const u=b[0]*c.width,v=b[1]*c.height,d=Math.hypot(X-u,Y-v);if(d<110){x.strokeStyle=`rgba(95,240,240,${.25*(1-d/110)})`;x.beginPath();x.moveTo(X,Y);x.lineTo(u,Y);x.lineTo(u,v);x.stroke()}})});
+ requestAnimationFrame(draw)})()})();
+</script>
 <script type="module">
 const $=id=>document.getElementById(id), say=t=>$('msg').textContent=t;
 $('bot').onclick=()=>{const p=$('pic');p.className='';void p.offsetWidth;p.className='jump'};
@@ -57,8 +73,11 @@ async function ranks(){
   box.replaceChildren();
   if(!b){el('p','The leaderboard appears after the first results.',box);return}
   for(const [title,rows] of [[`Results for ${b.date}`,b.today],['Overall',b.overall]]){
+    if(!rows.length) continue;
     el('h2',title,box);
-    rows.forEach((r,i)=>{const d=el('div','',box);d.className='row';el('span',`${['🥇','🥈','🥉'][i]||i+1} ${r.name}`,d);el('b',r.points,d)});
+    const top=el('div','',box);top.className='podium';
+    rows.slice(0,3).forEach((r,i)=>{const d=el('div',['🥇','🥈','🥉'][i],top);el('b',r.points,d);el('span',r.name,d)});
+    rows.slice(3).forEach((r,i)=>{const d=el('div','',box);d.className='row';el('span',`${i+4}. ${r.name}`,d);el('b',r.points,d)});
   }
 }
 $('out').onclick=()=>A.signOut(auth);
@@ -80,16 +99,16 @@ async function home(){
 }
 function tick(){
   if(today()!==date) return home();
-  const now=Date.now(), open=Date.parse(date+'T11:11:00+05:30'), close=Date.parse(date+'T23:00:00+05:30');
+  const now=Date.now(), open=day?.open.toMillis(), close=day?.close.toMillis(), at=close&&new Date(close).toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit',timeZone:'Asia/Kolkata'});
   let label, end=0, button='', skew=0;
   try{skew=+localStorage.getItem(date)||0}catch{}
   const over=sub&&!sub.submitted&&now+skew>sub.started.toMillis()+day.seconds*1000;
   if(!day){label='No challenge today. Check our story for the next one.'}
   else if(now<open){label=day.title+' opens in';end=open}
-  else if(sub?.submitted){label=day.published?`You scored ${sub.score} points today!`:'Locked in. Results at 11:11 PM.'}
+  else if(sub?.submitted){label=day.published?`You scored ${sub.score} points today!`:'Locked in. Results come after the challenge closes.'}
   else if(over){label='Time ran out on this one. Come back for the next!'}
   else if(now<close){label=`${day.title} (${day.level}, ${day.count} questions) closes in`;end=close;button=sub?'Resume':`Start: ${day.seconds} seconds`}
-  else label=day.published?'Results are out. See our story!':'Closed. Results at 11:11 PM.';
+  else label=day.published?'Results are out. See our story!':`Closed at ${at}. Results are coming soon.`;
   $('label').textContent=label;
   $('clock').textContent=end?new Date(Math.max(0,end-now)).toISOString().slice(11,19):'';
   $('start').hidden=!button;$('start').textContent=button;
