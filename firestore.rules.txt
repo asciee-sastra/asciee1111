@@ -34,6 +34,10 @@ service cloud.firestore {
           && exists(/databases/$(database)/documents/days/$(d)/subs/$(request.auth.uid)));
         allow write: if admin();
       }
+      match /private/review {
+        allow read: if admin() || (student() && day(d).published == true);
+        allow write: if admin();
+      }
       match /subs/{uid} {
         allow get: if admin() || mine(uid);
         allow list, delete: if admin();
@@ -47,10 +51,11 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answers','submitted'])
           && request.resource.data.answers is list
           && request.resource.data.answers.size() <= 10
-          && request.resource.data.submitted == request.time
+          && (!('submitted' in request.resource.data) || request.resource.data.submitted == request.time)
           && request.time < resource.data.started + duration.value(day(d).seconds + 10, 's'));
       }
     }
+    match /bank/{id} { allow read, write: if admin(); }
     match /keys/{d} { allow read, write: if admin(); }
     match /meta/{id} { allow read, write: if admin(); }
     match /boards/{id} {
