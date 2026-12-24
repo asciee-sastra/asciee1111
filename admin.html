@@ -12,7 +12,7 @@
   <div id="qbox"></div><button class="quiet" id="add">+ Add question</button><button class="quiet" id="bank">Open question bank</button><button id="save">Save challenge</button></div>
  <div data-pane="results" hidden><p class="help">Check first, publish after closing time, then download a poster for Instagram.</p>
   <button id="status">Show live status (only you)</button><button class="quiet" id="preview">Download preview (CSV)</button><button class="quiet" id="feedback">Feedback summary</button>
-  <button id="publish">Publish results to students</button>
+  <button id="publish">Publish results to students</button><button class="quiet" id="mail">Email reminder to all students</button>
   <h2>Posters</h2><button id="today">Selected day: top 10</button><button id="weekly">That week: top 10</button><button id="monthly">That month: top 10</button><button id="overall">Overall: top 10</button>
   <canvas id="card" width="1080" height="1920" hidden></canvas><a id="dl" hidden style="color:#5ff0f0">Download poster</a><button class="quiet" id="shut" hidden>✕ Close image</button></div>
  <div data-pane="people" hidden><p class="help">Everyone who registered. Tap a student for their full record.</p><input id="find" placeholder="Search name or register number"><div id="list"></div></div>
@@ -32,7 +32,7 @@ addEventListener('unhandledrejection',e=>show('Error: '+(e.reason?.message||e.re
 setTimeout(()=>{if(document.getElementById('go').disabled&&document.getElementById('msg').textContent.startsWith('Loading'))show('Still loading. Your connection may be slow or blocking Google files.')},15000);
 </script>
 <script type="module">
-import {A,F,auth,db,$,today,ref,read,login,correct,el,week,shown,lists,sheet} from './common.js';
+import {A,F,auth,db,$,today,ref,read,login,correct,el,week,shown,lists,sheet,ranked} from './common.js?v=3';
 const say=t=>$('msg').textContent=t;
 const all=async(...p)=>(await F.getDocs(F.collection(db,...p))).docs.map(d=>({id:d.id,...d.data()}));
 const act=(id,fn)=>$(id).onclick=async()=>{$(id).disabled=true;say('Working…');try{say(await fn()||'Done.')}catch(e){say(e.message);if(e.at){const p=e.at.closest('[data-pane]');if(p)go(p.dataset.pane);e.at.scrollIntoView({behavior:'smooth',block:'center'});e.at.classList.add('bad');setTimeout(()=>e.at.classList.remove('bad'),4000)}}$(id).disabled=false};
@@ -78,7 +78,7 @@ const hm=t=>new Date(t.toMillis()+19800000).toISOString().slice(11,16);
 async function load(){
   const d=$('date').value, day=await read('days',d), paper=day&&await read('days',d,'private','paper'), key=day&&await read('keys',d);
   $('title').value=day?.title||'';
-  if(day){$('level').value=day.level;$('seconds').value=day.seconds}
+  $('level').value=day?.level||'Easy';$('seconds').value=day?.seconds||90;
   $('from').value=day?hm(day.open):'11:11';$('to').value=day?hm(day.close):'23:00';
   $('qbox').replaceChildren();
   if(paper) paper.questions.forEach((q,i)=>addQ(q,key.answers[i],key.why?.[i])); else addQ();
@@ -95,6 +95,7 @@ act('save',async()=>{
   const at=t=>new Date(`${d}T${t}:00+05:30`), open=at($('from').value), close=at($('to').value);
   if(!(close>open)) stop('Closing time must be after opening time.','to');
   const old=await read('days',d), entries=old?(await all('days',d,'subs')).length:0;
+  if(old?.published) stop('This day is already published. Clear its attempts in the Delete tab before changing it.','save');
   const questions=items.map(({t,q,o})=>({t,q,o}));
   if(entries&&!confirm(`${entries} student(s) already started. Changing questions can mismatch their answers. For a clean test, cancel and reset the day first. Save anyway?`)) return 'Not saved.';
   const b=F.writeBatch(db);
@@ -118,7 +119,8 @@ async function compute(d){
     const streak=st.last!==''&&(st.last===m.last||save)?st.streak+1:1;
     const score=Math.round(right*(100+20*Math.max(0,1-secs/day.seconds))*mult*(1+Math.min(streak-1,5)*.05));
     return {...s,secs,right,score,prev:st,stat:{wk:week(d),wp:(st.wk===week(d)?st.wp:0)+score,mo:d.slice(0,7),mp:(st.mo===d.slice(0,7)?st.mp:0)+score,name:s.name,regNo:s.regNo,total:st.total+score,played:st.played+1,streak,best:Math.max(st.best,streak),last:d,saved:streak>1&&(st.saved||save)}};
-  }).sort((a,b)=>b.score-a.score||a.secs-b.secs);
+  }).sort((a,b)=>b.score-a.score||a.name.localeCompare(b.name));
+  rows.forEach(r=>{r.rank=1+rows.filter(x=>x.score>r.score).length});
   return {day,m,questions,answers,why,rows,stats,started:subs.length};
 }
 function download(name,rows){
@@ -127,7 +129,7 @@ function download(name,rows){
 }
 act('preview',async()=>{
   const d=$('date').value,{questions,rows}=await compute(d);
-  download(`preview-${d}.csv`,[['Rank','Name','Register no','Correct','Points','Seconds',...questions.map(q=>q.q)],...rows.map((r,i)=>[i+1,r.name,r.regNo,r.right,r.score,r.secs,...questions.map((q,j)=>shown(q,r.answers[j]))])]);
+  download(`preview-${d}.csv`,[['Rank','Name','Register no','Correct','Points','Seconds',...questions.map(q=>q.q)],...rows.map(r=>[r.rank,r.name,r.regNo,r.right,r.score,r.secs,...questions.map((q,j)=>shown(q,r.answers[j]))])]);
   return `Downloaded ${rows.length} entries. Nothing was published.`;
 });
 async function status(){
@@ -135,7 +137,7 @@ async function status(){
   const add=(a,b)=>{const r=el('div','',box);r.className='row';el('span',a,r);el('b',b,r)};
   add(day.published?'Published':Date.now()<day.open.toMillis()?'Not open yet':Date.now()<day.close.toMillis()?'Open now':'Closed, not published','');
   add('Started',started);add('Entries counted',rows.length);
-  if(day.kind!=='feedback') rows.slice(0,10).forEach((r,i)=>add(`${i+1}. ${r.name} (${r.regNo})`,r.score));
+  if(day.kind!=='feedback') rows.slice(0,10).forEach((r,i)=>add(`${r.rank}. ${r.name} (${r.regNo})`,r.score));
 }
 act('feedback',async()=>{
   const {questions,rows}=await compute($('date').value), list=questions.map((q,i)=>[q,i]).filter(([q])=>q.t==='feedback');
@@ -147,6 +149,15 @@ act('feedback',async()=>{
   }
   return 'Opened.';
 });
+let emails;
+$('mail').onclick=async()=>{
+  try{
+    if(!emails){say('Collecting addresses…');emails=(await all('users')).map(u=>u.regNo+'@sastra.ac.in');say('Ready. Tap the button again.');return}
+    await navigator.clipboard.writeText(emails.join(', '));
+    say(`${emails.length} addresses copied. Paste them into BCC.`);
+    location.href=`mailto:?subject=${encodeURIComponent('ASCIEE 11:11 results are out')}&body=${encodeURIComponent('Results are out! See your rank and answers: '+location.href.replace(/admin\.html.*/,'')+'\n\nASCIEE')}`;
+  }catch(e){say(e.message)}
+};
 act('status',async()=>{await status();return 'Preview only. Students cannot see this.'});
 act('publish',async()=>{
   const d=$('date').value,{day,m,rows}=await compute(d);
@@ -155,7 +166,6 @@ act('publish',async()=>{
   if(d<m.last) stop('A later date is already published.','date');
   const {questions,answers,why}=await compute(d);
   await F.setDoc(ref('days',d,'private','review'),{questions,answers,why});
-  rows.forEach((r,i)=>{r.rank=i+1});
   for(let i=0;i<rows.length;i+=200){
     const b=F.writeBatch(db);
     for(const r of rows.slice(i,i+200)) if(r.stat){
@@ -166,7 +176,7 @@ act('publish',async()=>{
   const stats=await all('stats'), b=F.writeBatch(db);
   b.update(ref('days',d),{published:true,prevMeta:m});
   b.set(ref('meta','state'),{last:d,before:m.last});
-  b.set(ref('boards','latest'),{date:d,today:day.kind==='feedback'?[]:rows.slice(0,10).map(r=>({name:r.name,regNo:r.regNo,points:r.score})),...lists(stats,d)});
+  b.set(ref('boards','latest'),{date:d,today:day.kind==='feedback'?[]:rows.slice(0,30).map(r=>({name:r.name,regNo:r.regNo,points:r.score})),...lists(stats,d)});
   await b.commit();return `Published for ${rows.length} participants.`;
 });
 const img=src=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=src});
@@ -177,7 +187,7 @@ async function story(heading,rows,shout,draft){
   const fill=(col,pts)=>{x.fillStyle=col;x.beginPath();pts.forEach(([a,b],i)=>i?x.lineTo(a,b):x.moveTo(a,b));x.fill()};
   const grad=(y1,y2,...cols)=>{const g=x.createLinearGradient(0,y1,0,y2);cols.forEach((col,i)=>g.addColorStop(i/(cols.length-1),col));return g};
   const box=(a,b,w,h,col,r=18)=>{x.fillStyle=col;x.beginPath();x.roundRect(a,b,w,h,r);x.fill()};
-  const text=(t,px,a,y,col='#fff',align='center',max=960)=>{x.font=`700 ${px}px 'Chakra Petch',sans-serif`;x.fillStyle=col;x.textAlign=align;x.fillText(t,a,y,max)};
+  const text=(t,px,a,y,col='#fff',align='center',max=960)=>{const font=()=>x.font=`700 ${px}px 'Chakra Petch',sans-serif`;font();while(px>20&&x.measureText(t).width>max){px-=2;font()}x.fillStyle=col;x.textAlign=align;x.fillText(t,a,y,max)};
   const ring=(cx,cy,r,w)=>['#f5a81c','#ee1c25','#22c55e','#8b5cf6'].forEach((col,i)=>{x.strokeStyle=col;x.lineWidth=w;x.shadowColor=col;x.shadowBlur=28;x.beginPath();x.arc(cx,cy,r,i*Math.PI/2,(i+1)*Math.PI/2);x.stroke();x.shadowBlur=0});
 
   x.fillStyle=grad(0,1920,'#062a36','#05060f','#1b0b3a');x.fillRect(0,0,1080,1920);
@@ -194,21 +204,23 @@ async function story(heading,rows,shout,draft){
   box(150,385,780,70,'rgba(255,255,255,.1)',35);text(heading,40,540,433,'#ffd35a','center',720);
 
   const spots=[{a:375,h:250,col:['#ffe27a','#c47d00']},{a:60,h:180,col:['#eef4ff','#6f819c']},{a:690,h:130,col:['#ffb98a','#9a4a1d']}];
-  rows.slice(0,3).forEach((r,i)=>{
-    const {a,h,col}=spots[i], w=310, y=1040-h, cx=a+w/2;
+  const all=ranked(rows);
+  all.slice(0,3).forEach((r,i)=>{
+    const {a}=spots[i], {h,col}=spots[r.rank-1], w=310, y=1040-h, cx=a+w/2;
     fill(col[0],[[a,y],[a+24,y-30],[a+w+6,y-30],[a+w-18,y]]);
     fill('#3a2a12',[[a+w-18,y],[a+w+6,y-30],[a+w+6,1010],[a+w-18,1040]]);
     x.fillStyle=grad(y,1040,...col);x.fillRect(a,y,w-18,h);
-    text(i+1,h>150?96:62,cx-9,y+(h>150?100:62),'rgba(0,0,0,.6)');
+    text(r.rank,h>150?96:62,cx-9,y+(h>150?100:62),'rgba(0,0,0,.6)');
     text(`${r.points} pts`,38,cx-9,1022,'#000');
     text(r.name,38,cx,y-90,'#fff','center',290);text(r.regNo||'',27,cx,y-52,'#9fd8e0');
-    text(['👑','🥈','🥉'][i],i?54:76,cx,y-145);
+    text(['👑','🥈','🥉'][r.rank-1],r.rank>1?54:76,cx,y-145);
   });
 
-  rows.slice(3,10).forEach((r,i)=>{
+  if(all[10]) text(`+${all.length-10} more players`,28,540,1700,'#9fd8e0');
+  all.slice(3,10).forEach((r,i)=>{
     const y=1085+i*84;
     box(66,y+8,960,70,'#02161c');box(54,y,960,70,grad(y,y+70,'#173f4c','#0a222c'));
-    box(68,y+10,66,50,'#5ff0f0',12);text(i+4,34,101,y+47,'#00232a');
+    box(68,y+10,66,50,'#5ff0f0',12);text(r.rank,34,101,y+47,'#00232a');
     text(r.name,34,160,y+34,'#fff','left',600);text(r.regNo||'',22,160,y+60,'#8fc6d0','left');
     text(r.points,42,985,y+50,'#ffd35a','right');
   });
@@ -252,29 +264,33 @@ function go(t){
   if(t==='people') people().catch(e=>say(e.message));
 }
 document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{say('');go(b.dataset.t)});
-async function data(){
+const count=async(...p)=>(await F.getCountFromServer(F.collection(db,...p))).data().count;
+async function data(full=true){
   const [users,stats,days]=await Promise.all([all('users'),all('stats'),all('days')]);
   days.sort((a,b)=>a.id.localeCompare(b.id));
-  await Promise.all(days.map(async d=>{[d.subs,d.paper,d.key]=await Promise.all([all('days',d.id,'subs'),read('days',d.id,'private','paper'),read('keys',d.id)])}));
+  if(full) await Promise.all(days.map(async d=>{[d.subs,d.paper,d.key]=await Promise.all([all('days',d.id,'subs'),read('days',d.id,'private','paper'),read('keys',d.id)])}));
   return {users,stats:Object.fromEntries(stats.map(s=>[s.id,s])),days};
 }
 const row=(box,a,b)=>{const r=el('div','',box);r.className='row';el('span',a,r);el('b',b,r);return r};
 async function overview(){
-  const x=await data(), t=$('tiles'), box=$('days');t.replaceChildren();box.replaceChildren();
-  for(const [k,v] of [['Registered students',x.users.length],['Challenges',x.days.length],['Total attempts',x.days.reduce((n,d)=>n+d.subs.length,0)],['Played today',x.days.find(d=>d.id===today())?.subs.length||0]]){const c=el('div','',t);c.className='tile';el('b',v,c);el('span',k,c)}
+  const x=await data(false), t=$('tiles'), box=$('days');
+  await Promise.all(x.days.map(async d=>{d.n=await count('days',d.id,'subs')}));t.replaceChildren();box.replaceChildren();
+  for(const [k,v] of [['Registered students',x.users.length],['Challenges',x.days.length],['Total attempts',x.days.reduce((n,d)=>n+d.n,0)],['Played today',x.days.find(d=>d.id===today())?.n||0]]){const c=el('div','',t);c.className='tile';el('b',v,c);el('span',k,c)}
   if(!x.days.length) el('p','No challenges yet. Open the Challenge tab to make your first one.',box);
   for(const d of [...x.days].reverse()){
     const now=Date.now(), st=d.published?'Published':now<d.open.toMillis()?'Scheduled':now<d.close.toMillis()?'Open now':'Needs publishing';
-    row(box,`${d.id} · ${d.title} (${d.subs.length} played)`,st).onclick=()=>{$('date').value=d.id;load();go('make')};
+    row(box,`${d.id} · ${d.title} (${d.n} played)`,st).onclick=()=>{$('date').value=d.id;load();go('make')};
   }
 }
 async function people(){
-  const x=await data(), box=$('list');
+  const x=await data(false), box=$('list');
   const draw=()=>{
     const q=$('find').value.toLowerCase();box.replaceChildren();
     const found=x.users.filter(u=>(u.name+u.regNo).toLowerCase().includes(q)).sort((a,b)=>a.regNo.localeCompare(b.regNo));
     el('p',`${found.length} student(s)`,box);
-    for(const u of found) row(box,`${u.name} (${u.regNo})`,`${x.stats[u.id]?.total||0} pts`).onclick=()=>profile(x,u);
+    for(const u of found) row(box,`${u.name} (${u.regNo})`,`${x.stats[u.id]?.total||0} pts`).onclick=async()=>{say('Loading…');
+      await Promise.all(x.days.map(async d=>{const a=await read('days',d.id,'subs',u.id);d.subs=a?[{id:u.id,...a}]:[];if(a&&!d.paper)[d.paper,d.key]=await Promise.all([read('days',d.id,'private','paper'),read('keys',d.id)])}));
+      say('');profile(x,u)};
   };
   $('find').oninput=draw;draw();
 }
@@ -299,7 +315,7 @@ function profile(x,u){
   el('button','Download this record (CSV)',box).onclick=()=>download(`record-${u.regNo}.csv`,answerRows(x,[u.id]));
   const del=el('button','Remove this student',box);del.className='warn';
   del.onclick=()=>danger(`Remove ${u.name}`,'Deletes their profile, every attempt and their points. Their Google sign-in still exists, so they can register again as a new student.',async()=>{
-    await commit([...x.days.filter(d=>d.subs.some(z=>z.id===u.id)).map(d=>b=>b.delete(ref('days',d.id,'subs',u.id))),b=>b.delete(ref('stats',u.id)),b=>b.delete(ref('users',u.id))]);
+    await commit([...x.days.filter(d=>d.subs.some(z=>z.id===u.id)).map(d=>b=>b.delete(ref('days',d.id,'subs',u.id))),b=>b.delete(ref('stats',u.id)),...x.days.filter(d=>d.subs.length).map(d=>b=>b.set(ref('days',d.id,'live','board'),{[u.id]:F.deleteField()},{merge:true})),b=>b.delete(ref('users',u.id))]);
     await rebuild();go('people');
   });
 }
@@ -319,7 +335,7 @@ async function rebuild(){
   const latest=x.days.find(d=>d.id===m.last);
   await commit([...Object.keys(x.stats).filter(k=>!st[k]).map(k=>b=>b.delete(ref('stats',k))),...Object.entries(st).map(([k,v])=>b=>b.set(ref('stats',k),v)),
     b=>b.set(ref('meta','state'),m),
-    b=>latest?b.set(ref('boards','latest'),{date:m.last,today:latest.kind==='feedback'?[]:latest.subs.filter(s=>s.score!=null).sort((a,b)=>b.score-a.score||a.secs-b.secs).slice(0,10).map(s=>({name:s.name,regNo:s.regNo,points:s.score})),...lists(Object.values(st),m.last)}):b.delete(ref('boards','latest'))]);
+    b=>latest?b.set(ref('boards','latest'),{date:m.last,today:latest.kind==='feedback'?[]:latest.subs.filter(s=>s.score!=null).sort((a,b)=>b.score-a.score||a.name.localeCompare(b.name)).slice(0,30).map(s=>({name:s.name,regNo:s.regNo,points:s.score})),...lists(Object.values(st),m.last)}):b.delete(ref('boards','latest'))]);
 }
 function danger(title,text,run){
   const box=sheet('⚠️ '+title);el('p',text,box);el('p','This cannot be undone.',box);
@@ -330,7 +346,7 @@ function danger(title,text,run){
   b.onclick=async()=>{b.disabled=true;say('Deleting…');try{await run();document.querySelector('.sheet')?.remove();say('Done.')}catch(e){say('Stopped: '+e.message+'. Run it again to finish.')}};
 }
 const unpublish=d=>b=>b.update(ref('days',d),{published:false});
-const subsOf=(days)=>days.flatMap(d=>d.subs.map(s=>b=>b.delete(ref('days',d.id,'subs',s.id))));
+const subsOf=(days)=>days.flatMap(d=>[...d.subs.map(s=>b=>b.delete(ref('days',d.id,'subs',s.id))),b=>b.delete(ref('days',d.id,'live','board'))]);
 const dayDocs=d=>[['days',d,'private','paper'],['days',d,'private','review'],['keys',d],['days',d]].map(p=>b=>b.delete(ref(...p)));
 async function chosen(){const x=await data(), d=x.days.find(d=>d.id===$('date').value);if(!d) stop('No challenge on this date.','date');return d}
 act('reset',async()=>{const d=await chosen();danger(`Clear ${d.id}`,`Deletes ${d.subs.length} attempt(s) and their points. The questions stay, and the day becomes unpublished.`,async()=>{await commit([...subsOf([d]),unpublish(d.id)]);await rebuild()});return 'Read the warning.'});
@@ -338,8 +354,8 @@ act('dropday',async()=>{const d=await chosen();danger(`Delete ${d.id}`,`Deletes 
 act('restart',async()=>{
   const from=$('since').value;if(!from) stop('Choose the starting date.','since');
   const old=(await data()).days.filter(d=>d.id<from);
-  danger(`Count from ${from}`,`Deletes ${subsOf(old).length} attempt(s) from ${old.length} earlier day(s). Students and questions stay.`,async()=>{await commit([...subsOf(old),...old.map(d=>unpublish(d.id))]);await rebuild()});return 'Read the warning.'});
-act('clear',async()=>{const x=await data();danger('Delete all attempts and points',`Deletes ${subsOf(x.days).length} attempt(s) and all points. Students and questions stay.`,async()=>{await commit([...subsOf(x.days),...x.days.map(d=>unpublish(d.id))]);await rebuild()});return 'Read the warning.'});
+  danger(`Count from ${from}`,`Deletes ${old.reduce((n,d)=>n+d.subs.length,0)} attempt(s) from ${old.length} earlier day(s). Students and questions stay.`,async()=>{await commit([...subsOf(old),...old.map(d=>unpublish(d.id))]);await rebuild()});return 'Read the warning.'});
+act('clear',async()=>{const x=await data();danger('Delete all attempts and points',`Deletes ${x.days.reduce((n,d)=>n+d.subs.length,0)} attempt(s) and all points. Students and questions stay.`,async()=>{await commit([...subsOf(x.days),...x.days.map(d=>unpublish(d.id))]);await rebuild()});return 'Read the warning.'});
 act('wipe',async()=>{const x=await data();danger('Delete everything',`Deletes ${x.users.length} student(s), ${x.days.length} challenge(s), all attempts and points. Only organizers and the question bank stay.`,async()=>{
   await commit([...subsOf(x.days),...x.days.flatMap(d=>dayDocs(d.id)),...x.users.map(u=>b=>b.delete(ref('users',u.id))),...Object.keys(x.stats).map(k=>b=>b.delete(ref('stats',k))),b=>b.delete(ref('meta','state')),b=>b.delete(ref('boards','latest'))]);load()});return 'Read the warning.'});
 async function backup(){

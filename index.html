@@ -56,8 +56,8 @@ const $=id=>document.getElementById(id), say=t=>$('msg').textContent=t;
 $('bot').onclick=()=>{const p=$('pic');p.className='';void p.offsetWidth;p.className='jump'};
 addEventListener('pointermove',e=>$('bot').style.transform=`rotateY(${(e.clientX/innerWidth-.5)*30}deg)`);
 try{
-const {A,F,auth,db,ref,read,el,today,login,sheet,shown,correct}=await import('./common.js');
-let user,me,day,sub,date,timer,draft,picks=[];
+const {A,F,auth,db,ref,read,el,today,login,sheet,shown,correct,ranked,points}=await import('./common.js?v=3');
+let user,me,day,sub,date,timer,draft,live,picks=[];
 const show=id=>{['auth','home','quiz'].forEach(s=>$(s).hidden=s!==id);$('stage').classList.toggle('small',id==='quiz')};
 if(/Instagram|FBAN|FBAV/.test(navigator.userAgent)){
   $('go').hidden=true;$('chrome').hidden=false;
@@ -70,17 +70,33 @@ document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>tab(b.dataset.t
 const party=()=>{for(let i=0;i<60;i++){const c=el('i','',document.body);c.className='bit';c.style.cssText=`left:${Math.random()*100}vw;animation-delay:${Math.random()}s;background:hsl(${Math.random()*360} 90% 60%)`;setTimeout(()=>c.remove(),3500)}};
 async function ranks(){
   const box=$('rank'),after=$('after');let b;try{b=await read('boards','latest')}catch{}
-  box.replaceChildren();after.replaceChildren();
-  if(!b){el('p','The leaderboard appears after the first results.',box);return}
-  const nav=el('nav','',box),list=el('div','',box);
-  const draw=(rows=[],btn)=>{
-    [...nav.children].forEach(x=>x.classList.toggle('on',x===btn));list.replaceChildren();
-    if(!rows.length){el('p','No entries here yet.',list);return}
+  const isLive=day&&day.kind!=='feedback'&&!day.published&&Date.now()>=day.open.toMillis();
+  box.replaceChildren();after.replaceChildren();clearInterval(live);
+  if(!b&&!isLive){el('p','The leaderboard appears after the first results.',box);return}
+  b=b||{};
+  const nav=el('nav','',box),list=el('div','',box);let current;
+  const draw=(all=[],btn)=>{
+    current=btn;[...nav.children].forEach(x=>x.classList.toggle('on',x===btn));list.replaceChildren();
+    if(!all.length){el('p','No entries here yet.',list);return}
+    const rows=ranked(all),mine=rows.find(r=>r.regNo===me.regNo);
     const top=el('div','',list);top.className='podium';
-    rows.slice(0,3).forEach((r,i)=>{const d=el('div',['🥇','🥈','🥉'][i],top);el('b',r.points,d);el('span',r.name,d);el('small',' '+(r.regNo||''),d)});
-    rows.slice(3).forEach((r,i)=>{const d=el('div','',list);d.className='row';el('span',`${i+4}. ${r.name} (${r.regNo||''})`,d);el('b',r.points,d)});
+    rows.slice(0,3).forEach(r=>{const d=el('div',['🥇','🥈','🥉'][r.rank-1],top);d.style.minHeight=[150,120,100][r.rank-1]+'px';el('b',r.points,d);el('span',r.name,d);el('small',' '+(r.regNo||''),d)});
+    rows.slice(3,10).forEach(r=>{const d=el('div','',list);d.className='row';el('span',`${r.rank}. ${r.name} (${r.regNo||''})`,d);el('b',r.points,d)});
+    if(rows.length>10) el('p',`+${rows.length-10} more`,list);
+    if(mine) el('p',`Your rank: ${mine.rank} of ${rows.length}${rows.filter(r=>r.rank===mine.rank).length>1?' (shared)':''}`,list);
   };
-  [['Latest day',b.today],['Week',b.week],['Month',b.month],['All time',b.overall]].forEach(([t,r],i)=>{const x=el('button',t,nav);x.onclick=()=>draw(r,x);if(!i)draw(r,x)});
+  const tabs=[['Latest day',b.today],['Week',b.week],['Month',b.month],['All time',b.overall]].map(([t,r])=>{const x=el('button',t,nav);x.onclick=()=>draw(r,x);return [x,r]});
+  if(isLive){
+    const x=el('button','🔴 Live',nav);nav.prepend(x);nav.style.cssText='display:grid;grid-template-columns:repeat(3,1fr)';
+    const pull=async()=>{
+      const got=await read('days',date,'live','board').catch(()=>null)||{};
+      const rows=Object.values(got).map(e=>({name:e.n,regNo:e.r,points:points(day,e.c,(e.end.toMillis()-e.start.toMillis())/1000,e.s)}))
+        .sort((p,q)=>q.points-p.points||p.name.localeCompare(q.name));
+      if(current===x) draw(rows,x);
+    };
+    x.onclick=()=>{current=x;pull()};x.onclick();
+    live=setInterval(()=>{if(current===x&&!document.hidden&&!$('rank').hidden&&!$('home').hidden) pull()},30000);
+  } else draw(tabs[0][1],tabs[0][0]);
   if(!b.date) return;
   try{
     const d=await read('days',b.date),mine=await read('days',b.date,'subs',user.uid);
@@ -118,6 +134,19 @@ async function scorecard(d,mine){
 }
 $('out').onclick=()=>A.signOut(auth);
 
+// The rules accept only the true number of correct answers, so try each until one passes.
+async function joinLive(){
+  if(!sub?.submitted||day.published||day.kind==='feedback') return;
+  const at=ref('days',date,'live','board');
+  if((await read('days',date,'live','board'))?.[user.uid]) return;
+  const x=await read('stats',user.uid), m=await read('meta','state')||{last:'',before:''};
+  const keepUp=x&&x.last!==''&&(x.last===m.last||(!x.saved&&m.before!==''&&x.last===m.before));
+  const e={n:me.name,r:me.regNo,s:keepUp?x.streak+1:1,start:sub.started,end:sub.submitted};
+  for(let c=day.count;c>=0;c--){
+    try{await F.setDoc(at,{[user.uid]:{...e,c}},{merge:true});return}catch{}
+  }
+}
+
 async function home(){
   clearInterval(timer);date=today();
   day=await read('days',date);
@@ -130,7 +159,7 @@ async function home(){
   const badge=s.best>=15?'Superconductor':s.best>=7?'High voltage':s.best>=3?'Live wire':'Spark';
   $('tiles').replaceChildren();
   for(const [k,v] of [['Points',s.total],['Challenges',s.played],['Best streak',s.best],['Badge',badge]]){const t=el('div','',$('tiles'));t.className='tile';el('b',v,t).style.fontSize=k==='Badge'?'18px':'';el('span',k,t)}
-  ranks();
+  joinLive().catch(()=>{}).then(ranks);
   show('home');tick();timer=setInterval(tick,500);
 }
 function tick(){
@@ -141,7 +170,7 @@ function tick(){
   const over=sub&&!sub.submitted&&now+skew>sub.started.toMillis()+day?.seconds*1000;
   if(!day) label='No challenge today. Check our Instagram for the next one.';
   else if(now<open){label=day.title+' opens in';end=open}
-  else if(sub?.submitted) label=fb?'Thank you for your feedback!':day.published?`You scored ${sub.score} points today!`:'Locked in. Results come after the challenge closes.';
+  else if(sub?.submitted) label=fb?'Thank you for your feedback!':day.published?`You scored ${sub.score} points today!`:'Locked in. Watch your live position in Ranks.';
   else if(over) label=sub.answers?'Time is up. Your saved answers still count.':'Time ran out on this one. Come back for the next!';
   else if(now<close){end=close;label=fb?`${day.title} closes in`:`${day.title} (${day.level}, ${day.count} questions) closes in`;button=fb?'Give feedback':sub?'Resume':`Start: ${day.seconds} seconds`}
   else label=day.published?'Results are out!':'Closed. Results are coming soon.';

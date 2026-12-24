@@ -35,6 +35,39 @@ service cloud.firestore {
           && exists(/databases/$(database)/documents/days/$(d)/subs/$(request.auth.uid)));
         allow write: if admin();
       }
+      match /live/board {
+        function norm(v) { return v.lower().trim().replace('\\s+', ' '); }
+        function pt(k, a, i) {
+          return i < k.size() && i < a.size() && k[i] != '' && norm(a[i]) != ''
+            && norm(a[i]) in norm(k[i]).split(' *[|] *') ? 1 : 0;
+        }
+        function total(k, a) {
+          return pt(k,a,0)+pt(k,a,1)+pt(k,a,2)+pt(k,a,3)+pt(k,a,4)+pt(k,a,5)+pt(k,a,6)+pt(k,a,7)+pt(k,a,8)+pt(k,a,9);
+        }
+        function streakOk(s) {
+          let p = /databases/$(database)/documents/stats/$(request.auth.uid);
+          let m = /databases/$(database)/documents/meta/state;
+          let has = exists(p) && get(p).data.last != '' && exists(m);
+          let on = has && (get(p).data.last == get(m).data.last
+            || (get(p).data.saved == false && get(m).data.before != '' && get(p).data.last == get(m).data.before));
+          return s == (on ? get(p).data.streak + 1 : 1);
+        }
+        function valid() {
+          let e = request.resource.data[request.auth.uid];
+          let s = get(/databases/$(database)/documents/days/$(d)/subs/$(request.auth.uid)).data;
+          return e.keys().hasOnly(['n','r','s','c','start','end'])
+            && e.n == s.name && e.r == s.regNo && e.start == s.started && e.end == s.submitted
+            && e.c == total(get(/databases/$(database)/documents/keys/$(d)).data.answers, s.answers)
+            && streakOk(e.s);
+        }
+        allow read: if student() || admin();
+        allow create: if admin() || (student() && day(d).published == false
+          && request.resource.data.keys().hasOnly([request.auth.uid]) && valid());
+        allow update: if admin() || (student() && day(d).published == false
+          && !(request.auth.uid in resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([request.auth.uid]) && valid());
+        allow delete: if admin();
+      }
       match /private/review {
         allow read: if admin() || (student() && day(d).published == true);
         allow write: if admin();
@@ -58,7 +91,10 @@ service cloud.firestore {
     }
     match /bank/{id} { allow read, write: if admin(); }
     match /keys/{d} { allow read, write: if admin(); }
-    match /meta/{id} { allow read, write: if admin(); }
+    match /meta/{id} {
+      allow read: if student() || admin();
+      allow write: if admin();
+    }
     match /boards/{id} {
       allow read: if student() || admin();
       allow write: if admin();
