@@ -12,3 +12,19 @@ button:disabled{opacity:.4}
 .opt{background:#061014;color:#fff;border:1px solid #1d3a42;text-align:left;font-weight:400}
 .opt.on{border-color:#5ff0f0;box-shadow:0 0 18px #5ff0f077;background:#0b262b}
 #msg{min-height:24px;margin-top:12px;color:#ffc857}
+
+body{background:radial-gradient(ellipse at 50% -10%,#0d3b46,#000 60%) fixed #000}
+h1,h2,h3{line-height:1.25}h2{margin:12px 0}
+section{position:relative;z-index:1;animation:in .5s}@keyframes in{from{opacity:0;transform:perspective(700px) rotateX(-12deg)}}
+header img{width:68px;height:68px}
+nav{display:flex;gap:8px}nav button{background:#061014;color:#9fb3ba}nav button.on{background:#5ff0f0;color:#001315}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}
+.tile,.row,.card{background:linear-gradient(145deg,#10303a,#061014);border:1px solid #1d3a42;border-radius:14px;padding:14px;box-shadow:0 8px 0 #03090b}
+.tile b{display:block;font-size:32px;color:#5ff0f0}
+.row{display:flex;justify-content:space-between;gap:10px;margin:12px 0;text-align:left}
+.row:nth-child(-n+3){border-color:#f5a81c}
+.card{margin-top:18px;text-align:left}
+.insta{display:block;margin:18px 0;padding:13px;border-radius:12px;background:linear-gradient(90deg,#8b5cf6,#ee1c25,#f5a81c);color:#fff;font-weight:700;text-decoration:none}
+.bit{position:fixed;top:-12px;width:9px;height:14px;z-index:9;pointer-events:none;animation:fall 2.4s ease-in forwards}@keyframes fall{to{transform:translateY(105vh) rotate(720deg)}}
+:focus-visible{outline:2px solid #fff;outline-offset:2px}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}

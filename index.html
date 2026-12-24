@@ -3,13 +3,15 @@
 <style>
 .stage{position:relative;height:300px;margin:8px 0;perspective:800px;transition:height .4s}
 .stage.small{height:130px}
+.stage{margin-bottom:56px}
+@media(min-width:900px){main{max-width:980px;display:grid;grid-template-columns:1fr 1fr;column-gap:48px;align-items:start}header,#msg{grid-column:1/-1}.stage{grid-column:1;grid-row:2/4;height:440px}main>section{grid-column:2}}
 #bot{position:relative;width:100%;height:100%;margin:0;padding:0;background:none;transition:transform .2s}
 #pic{height:100%;max-width:100%;object-fit:contain;transform-origin:bottom;animation:boot 1.6s ease-out,idle 3s 1.6s ease-in-out infinite;filter:drop-shadow(0 0 16px #5ff0f066)}
 #pic.jump{animation:jump .9s ease-out}
 @keyframes boot{0%{clip-path:inset(100% 0 0 0);filter:brightness(4) hue-rotate(90deg)}80%{clip-path:inset(0);filter:brightness(1.8)}}
 @keyframes idle{50%{transform:translateY(-10px) rotate(1.5deg)}}
 @keyframes jump{20%{transform:scale(1.1,.86)}60%{transform:translateY(-40px) rotateY(200deg)}100%{transform:rotateY(360deg)}}
-.ring{position:absolute;left:50%;bottom:-118px;width:260px;height:260px;margin-left:-130px;border-radius:50%;
+.ring{position:absolute;left:50%;bottom:-100px;width:260px;height:260px;margin-left:-130px;border-radius:50%;
  background:conic-gradient(#f5a81c 25%,#ee1c25 0 50%,#22c55e 0 75%,#8b5cf6 0);
  -webkit-mask:radial-gradient(transparent 62%,#000 63%);mask:radial-gradient(transparent 62%,#000 63%);animation:spin 7s linear infinite}
 @keyframes spin{from{transform:rotateX(77deg)}to{transform:rotateX(77deg) rotate(360deg)}}
@@ -23,9 +25,12 @@ h1{font-size:46px;letter-spacing:3px;text-shadow:0 0 24px #5ff0f0aa}
 <header><img src="logo.jpg" alt="ASCIEE logo"><div><b>ASCIEE</b>Association for Students of Communication, Instrumentation, Electrical and Electronics, SEEE</div></header>
 <div class="stage" id="stage"><div class="beam"></div><div class="ring"></div><button id="bot" aria-label="Tap the mascot"><img id="pic" src="m0.webp" alt="ASCIEE mascot"></button></div>
 <section id="auth" hidden><h1>11:11</h1><p>Make a wish. Crack the circuit.</p><button id="go">Sign in with Google</button><p>Use your regno@sastra.ac.in account.</p><a id="chrome" hidden style="color:#5ff0f0">Open in Chrome to sign in</a></section>
-<section id="home" hidden><h2 id="hello"></h2><p id="label"></p><div id="clock"></div>
- <button id="start" hidden></button>
- <p id="streak"></p><div id="cells"></div><p id="stats"></p>
+<section id="home" hidden><h2 id="hello"></h2>
+ <nav><button data-tab="play" class="on">Today</button><button data-tab="dash">My stats</button><button data-tab="rank">Ranks</button></nav>
+ <div id="play"><p id="label" style="margin-top:20px"></p><div id="clock"></div><button id="start" hidden></button>
+  <a class="insta" href="https://www.instagram.com/asciee_sastra" target="_blank" rel="noopener">Wait for the results on our Instagram @asciee_sastra</a></div>
+ <div id="dash" hidden><div class="tiles" id="tiles"></div><p id="streak"></p><div id="cells"></div></div>
+ <div id="rank" hidden></div>
  <button class="quiet" id="out">Log out</button></section>
 <section id="quiz" hidden><div id="bar"></div><p id="left"></p><div id="qs"></div><button id="send">Lock in my answers</button></section>
 <p id="msg" role="status">Connecting…</p>
@@ -44,6 +49,18 @@ if(/Instagram|FBAN|FBAV/.test(navigator.userAgent)){
   else $('chrome').textContent='Open this page in Safari to sign in (use the ⋯ menu).';
 }
 $('go').onclick=()=>login('sastra.ac.in').catch(()=>say('Sign-in did not finish. Allow pop-ups and try again.'));
+const tab=t=>['play','dash','rank'].forEach(n=>{$(n).hidden=n!==t;document.querySelector(`[data-tab=${n}]`).classList.toggle('on',n===t)});
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>tab(b.dataset.tab));
+const party=()=>{for(let i=0;i<60;i++){const c=el('i','',document.body);c.className='bit';c.style.cssText=`left:${Math.random()*100}vw;animation-delay:${Math.random()}s;background:hsl(${Math.random()*360} 90% 60%)`;setTimeout(()=>c.remove(),3500)}};
+async function ranks(){
+  const box=$('rank');let b;try{b=await read('boards','latest')}catch{}
+  box.replaceChildren();
+  if(!b){el('p','The leaderboard appears after the first results.',box);return}
+  for(const [title,rows] of [[`Results for ${b.date}`,b.today],['Overall',b.overall]]){
+    el('h2',title,box);
+    rows.forEach((r,i)=>{const d=el('div','',box);d.className='row';el('span',`${['🥇','🥈','🥉'][i]||i+1} ${r.name}`,d);el('b',r.points,d)});
+  }
+}
 $('out').onclick=()=>A.signOut(auth);
 
 async function home(){
@@ -56,7 +73,9 @@ async function home(){
   $('cells').replaceChildren();
   for(let i=0;i<7;i++) el('i','',$('cells')).className=i<s.streak?'on':'';
   const badge=s.best>=15?'Superconductor':s.best>=7?'High voltage':s.best>=3?'Live wire':'Spark';
-  $('stats').textContent=`${badge} badge. ${s.total} points from ${s.played} challenges.`;
+  $('tiles').replaceChildren();
+  for(const [k,v] of [['Points',s.total],['Challenges',s.played],['Best streak',s.best],['Badge',badge]]){const t=el('div','',$('tiles'));t.className='tile';el('b',v,t).style.fontSize=k==='Badge'?'18px':'';el('span',k,t)}
+  ranks();
   show('home');tick();timer=setInterval(tick,500);
 }
 function tick(){
@@ -91,12 +110,24 @@ $('start').onclick=async()=>{
   $('start').disabled=false;
 };
 function play(questions,end){
-  clearInterval(timer);show('quiz');picks=questions.map(()=>-1);$('qs').replaceChildren();
+  clearInterval(timer);show('quiz');picks=questions.map(()=>'');$('qs').replaceChildren();
   questions.forEach((q,i)=>{
-    el('h3',`${i+1}. ${q.q}`,$('qs')).style.margin='18px 0 0';
+    const t=q.t||'one', card=el('div','',$('qs'));card.className='card';
+    el('h3',`${i+1}. ${q.q}`,card);
+    if(t==='text'||t==='feedback'){
+      const x=el(t==='text'?'input':'textarea','',card);x.maxLength=500;x.placeholder=t==='text'?'Type your answer':'Tell us what you think';
+      x.oninput=()=>picks[i]=x.value;return;
+    }
+    if(t==='multi') el('small','Choose all that apply',card);
+    const on=new Set();
     q.o.map((text,j)=>({text,j,r:Math.random()})).sort((a,b)=>a.r-b.r).forEach(o=>{
-      const b=el('button',o.text,$('qs'));b.className='opt';b.dataset.q=i;
-      b.onclick=()=>{picks[i]=o.j;document.querySelectorAll(`[data-q="${i}"]`).forEach(x=>x.classList.toggle('on',x===b))};
+      const b=el('button',o.text,card);b.className='opt';
+      b.onclick=()=>{
+        if(t==='one') on.clear();
+        if(!on.delete(o.j)) on.add(o.j);
+        card.querySelectorAll('.opt').forEach(x=>x.classList.toggle('on',on.has(+x.dataset.j)));
+        picks[i]=[...on].sort((a,b)=>a-b).join(',');
+      };b.dataset.j=o.j;
     });
   });
   const run=()=>{
@@ -111,7 +142,7 @@ async function finish(){
   clearInterval(timer);$('send').disabled=true;
   try{
     await F.updateDoc(ref('days',date,'subs',user.uid),{answers:picks,submitted:F.serverTimestamp()});
-    await home();$('bot').click();say('');
+    await home();$('bot').click();party();say('Locked in! Watch @asciee_sastra for the results.');
   }catch{say('Not saved. Check your internet and tap again. Late answers are not accepted.')}
   $('send').disabled=false;
 }

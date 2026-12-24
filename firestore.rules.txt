@@ -2,19 +2,64 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function student() {
-      return request.auth != null
-        && request.auth.token.email_verified == true
+      return request.auth != null && request.auth.token.email_verified == true
         && request.auth.token.email.matches('[0-9]+@sastra[.]ac[.]in');
     }
+    function admin() {
+      return request.auth != null && request.auth.token.email_verified == true
+        && exists(/databases/$(database)/documents/admins/$(request.auth.token.email));
+    }
+    function mine(uid) { return student() && request.auth.uid == uid; }
+    function day(d) { return get(/databases/$(database)/documents/days/$(d)).data; }
+    function isOpen(d) { return request.time >= day(d).open && request.time < day(d).close; }
+
+    match /admins/{email} {
+      allow get: if request.auth != null && request.auth.token.email == email;
+    }
     match /users/{uid} {
-      allow get: if student() && request.auth.uid == uid;
-      allow create: if student() && request.auth.uid == uid
+      allow read: if admin() || mine(uid);
+      allow create: if mine(uid)
         && request.resource.data.keys().hasOnly(['name','regNo','joinedAt'])
         && request.resource.data.name is string
         && request.resource.data.name.size() >= 2
         && request.resource.data.name.size() <= 40
         && request.resource.data.regNo == request.auth.token.email.split('@')[0]
         && request.resource.data.joinedAt == request.time;
+    }
+    match /days/{d} {
+      allow read: if student() || admin();
+      allow write: if admin();
+      match /private/paper {
+        allow read: if admin() || (student() && isOpen(d)
+          && exists(/databases/$(database)/documents/days/$(d)/subs/$(request.auth.uid)));
+        allow write: if admin();
+      }
+      match /subs/{uid} {
+        allow get: if admin() || mine(uid);
+        allow list, delete: if admin();
+        allow create: if mine(uid) && isOpen(d)
+          && request.resource.data.keys().hasOnly(['name','regNo','started'])
+          && request.resource.data.name == get(/databases/$(database)/documents/users/$(uid)).data.name
+          && request.resource.data.regNo == request.auth.token.email.split('@')[0]
+          && request.resource.data.started == request.time;
+        allow update: if admin() || (mine(uid)
+          && !('submitted' in resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answers','submitted'])
+          && request.resource.data.answers is list
+          && request.resource.data.answers.size() <= 10
+          && request.resource.data.submitted == request.time
+          && request.time < resource.data.started + duration.value(day(d).seconds + 10, 's'));
+      }
+    }
+    match /keys/{d} { allow read, write: if admin(); }
+    match /meta/{id} { allow read, write: if admin(); }
+    match /boards/{id} {
+      allow read: if student() || admin();
+      allow write: if admin();
+    }
+    match /stats/{uid} {
+      allow read: if admin() || mine(uid);
+      allow write: if admin();
     }
   }
 }
