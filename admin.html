@@ -90,7 +90,7 @@ act('save',async()=>{
   if(!d) stop('Choose the date.','date');
   if(!title) stop('Type a title.','title');
   const items=[...$('qbox').children].map(parse);
-  if(!items.length||items.length>10) stop('Use 1 to 10 questions.','add');
+  if(!items.length||items.length>20) stop('Use 1 to 20 questions.','add');
   const kind=items.every(x=>x.t==='feedback')?'feedback':'quiz', times=items.map(x=>x.sec), seconds=times.reduce((a,b)=>a+b,0);
   const at=t=>new Date(`${d}T${t}:00+05:30`), open=at($('from').value), close=at($('to').value);
   if(!(close>open)) stop('Closing time must be after opening time.','to');
@@ -365,7 +365,7 @@ function danger(title,text,run){
 }
 const unpublish=d=>b=>b.update(ref('days',d),{published:false});
 const subsOf=(days)=>days.flatMap(d=>[...d.subs.map(s=>b=>b.delete(ref('days',d.id,'subs',s.id))),b=>b.delete(ref('days',d.id,'live','board'))]);
-const dayDocs=d=>[...[0,1,2,3,4,5,6,7,8,9].map(i=>['days',d,'q',String(i)]),['days',d,'private','paper'],['days',d,'private','review'],['keys',d],['days',d]].map(p=>b=>b.delete(ref(...p)));
+const dayDocs=d=>[...[...Array(20).keys()].map(i=>['days',d,'q',String(i)]),['days',d,'private','paper'],['days',d,'private','review'],['keys',d],['days',d]].map(p=>b=>b.delete(ref(...p)));
 async function chosen(){const x=await data(), d=x.days.find(d=>d.id===$('date').value);if(!d) stop('No challenge on this date.','date');return d}
 act('reset',async()=>{const d=await chosen();danger(`Clear ${d.id}`,`Deletes ${d.subs.length} attempt(s) and their points. The questions stay, and the day becomes unpublished.`,async()=>{await commit([...subsOf([d]),unpublish(d.id)]);await rebuild()});return 'Read the warning.'});
 act('dropday',async()=>{const d=await chosen();danger(`Delete ${d.id}`,`Deletes the challenge "${d.title}", ${d.subs.length} attempt(s) and their points.`,async()=>{await commit([...subsOf([d]),...dayDocs(d.id)]);await rebuild();$('date').value=today();load()});return 'Read the warning.'});
