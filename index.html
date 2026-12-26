@@ -27,7 +27,7 @@ h1{font-size:46px;letter-spacing:3px;text-shadow:0 0 24px #5ff0f0aa}
 #clock{font-size:36px;font-weight:700;color:#5ff0f0;font-variant-numeric:tabular-nums}
 #bar{height:6px;border-radius:9px;background:linear-gradient(90deg,#8b5cf6,#5ff0f0);transition:width .5s linear}
 #cells{display:flex;gap:5px;margin:8px 0}#cells i{flex:1;height:14px;border-radius:3px;background:#10272d}#cells i.on{background:#22c55e;box-shadow:0 0 10px #22c55e}
-#steps{display:flex;gap:6px;margin:6px 0 10px}#steps i{flex:1;height:6px;border-radius:6px;background:#10272d}#steps i.done{background:#22c55e}#steps i.now{background:#5ff0f0;box-shadow:0 0 12px #5ff0f0}
+.card h3,.card p{white-space:pre-wrap;overflow-wrap:anywhere}.qhead{display:flex;justify-content:space-between;align-items:center;gap:8px;color:#5ff0f0}.qhead button{width:auto;margin:0;padding:6px 12px;background:#10272d;color:#fff;font-size:13px}#steps{display:flex;gap:6px;margin:6px 0 10px}#steps i{flex:1;height:6px;border-radius:6px;background:#10272d}#steps i.done{background:#22c55e}#steps i.now{background:#5ff0f0;box-shadow:0 0 12px #5ff0f0}
 #left{width:78px;height:78px;margin:12px auto 0;border-radius:50%;border:4px solid;display:grid;place-items:center;font-size:30px;color:#5ff0f0;box-shadow:0 0 20px currentColor}
 #left.warm{color:#f5a81c}#left.hot{color:#ff5d5d;animation:beat 1s infinite}@keyframes beat{50%{transform:scale(1.12)}}
 .card.gate{text-align:center}
@@ -205,6 +205,18 @@ $('start').onclick=async()=>{
   }catch{say('Could not start. Check your internet and try again.')}
   $('start').disabled=false;
 };
+// Soft sounds made by the browser, so there are no audio files
+let ac,muted=false;try{muted=!!localStorage.getItem('muted')}catch{}
+addEventListener('pointerdown',()=>{try{ac??=new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch{}});
+function tone(freq,len=.08,vol=.04,after=0){
+  if(!ac||muted) return;
+  const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+after;
+  o.frequency.value=freq;g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+len);
+  o.connect(g).connect(ac.destination);o.start(t);o.stop(t+len);
+}
+const chime=(...notes)=>notes.forEach((f,i)=>tone(f,.25,.05,i*.1));
+addEventListener('click',e=>{if(e.target.closest('#quiz .opt'))tone(660)});
+
 function progress(i){
   let p=$('steps');if(!p){p=el('div','',$('quiz'));p.id='steps';$('quiz').prepend(p)}
   p.replaceChildren();
@@ -240,7 +252,10 @@ async function ask(i){
   const set=v=>{pick=v;try{localStorage.setItem(key,v)}catch{}};
   progress(i);$('qs').replaceChildren();$('bar').hidden=$('left').hidden=fb;
   const card=el('div','',$('qs'));card.className='card';
-  el('h3',q.q,card).style.whiteSpace='pre-wrap';
+  const head=el('div','',card);head.className='qhead';el('b',`Question ${i+1} of ${day.count}`,head);
+  const snd=el('button',muted?'🔇 Sound off':'🔊 Sound on',head);
+  snd.onclick=()=>{muted=!muted;try{localStorage.setItem('muted',muted?1:'')}catch{};snd.textContent=muted?'🔇 Sound off':'🔊 Sound on'};
+  el('h3',q.q,card);
   if(t==='text'||t==='feedback'){
     const x=el(t==='text'?'input':'textarea','',card);x.maxLength=500;x.placeholder=t==='text'?'Type your answer':'Tell us what you think';
     x.value=pick;x.oninput=()=>set(x.value);
@@ -263,6 +278,7 @@ async function ask(i){
     let value=pick;
     try{await save(value)}catch(e){if(fb||Date.now()<end+9000) throw e;value='';await save(value)}
     sub.answers=[...(sub.answers||[]),value];sub['d'+i]=true;
+    last?chime(523,659,784,1047):timedOut||chime(520,780);
     try{localStorage.removeItem(key)}catch{}
     if(last){await home();$('bot').click();party();say('Locked in! Check your live position in Ranks.')}
     else if(timedOut) gate(i+1,'Time’s up. Your answer is locked.');
@@ -270,13 +286,14 @@ async function ask(i){
   };
   $('send').onclick=()=>guard(()=>lock(false));
   if(fb) return;
-  let buzzed;
+  let buzzed,ticked;
   const run=()=>{
     const ms=end-Date.now(), s=Math.max(0,Math.ceil(ms/1000));
     $('bar').style.width=Math.max(0,ms/day.times[i]/10)+'%';
+    if(s>0&&ticked!==s){ticked=s;s<=5?tone(880,.1,.07):tone(s%2?300:250,.05,.02)}
     $('left').textContent=s;$('left').className=s<=5?'hot':s<=10?'warm':'';
     if(s<=5&&s>0&&buzzed!==s){buzzed=s;navigator.vibrate?.(60)}
-    if(ms<=0){clearInterval(timer);(async()=>{while(busy) await new Promise(r=>setTimeout(r,200));if(!sub['d'+i]) guard(()=>lock(true))})()}
+    if(ms<=0){clearInterval(timer);tone(180,.5,.08);(async()=>{while(busy) await new Promise(r=>setTimeout(r,200));if(!sub['d'+i]) guard(()=>lock(true))})()}
   };
   clearInterval(timer);timer=setInterval(run,250);run();
 }
