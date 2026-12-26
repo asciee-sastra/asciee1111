@@ -235,7 +235,7 @@ async function open(i){
   await ask(i);
 }
 async function ask(i){
-  const q=await read('days',date,'q',String(i)), t=q.t||'one', fb=day.kind==='feedback', key=`pick-${date}-${i}`;
+  const q=await read('days',date,'q',String(i)), t=q.t||'one', fb=day.kind==='feedback', key=`pick-${user.uid}-${sub.started.toMillis()}-${i}`;
   let pick='',skew=0;try{pick=localStorage.getItem(key)||'';skew=+localStorage.getItem(date+i)||0}catch{}
   const set=v=>{pick=v;try{localStorage.setItem(key,v)}catch{}};
   progress(i);$('qs').replaceChildren();$('bar').hidden=$('left').hidden=fb;
@@ -263,6 +263,7 @@ async function ask(i){
     let value=pick;
     try{await save(value)}catch(e){if(fb||Date.now()<end+9000) throw e;value='';await save(value)}
     sub.answers=[...(sub.answers||[]),value];sub['d'+i]=true;
+    try{localStorage.removeItem(key)}catch{}
     if(last){await home();$('bot').click();party();say('Locked in! Check your live position in Ranks.')}
     else if(timedOut) gate(i+1,'Time’s up. Your answer is locked.');
     else await open(i+1);
